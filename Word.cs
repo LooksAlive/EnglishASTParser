@@ -6,7 +6,9 @@ public enum TokenKind
     UnknownWord,
     Number,
     Punctuation,
-    Symbol
+    Symbol,
+    Whitespace,
+    Opaque
 }
 
 // Offsets are UTF-16 indices into the original input; End is exclusive.

@@ -8,6 +8,12 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <Compile Remove="tests\**\*.cs" />
+        <PackageReference Include="OfficeIMO.Latex.Markdown" Version="3.6.2" />
+        <PackageReference Include="OfficeIMO.Markdown.Html" Version="3.6.2" />
+    </ItemGroup>
+
+    <ItemGroup>
         <None Update="sentences.json"
               CopyToOutputDirectory="PreserveNewest"
               CopyToPublishDirectory="PreserveNewest" />

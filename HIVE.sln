@@ -2,6 +2,10 @@
 Microsoft Visual Studio Solution File, Format Version 12.00
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HIVE", "HIVE.csproj", "{68DE72CB-1EAB-4202-AE6F-0071721F00E0}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HIVE.Tests", "tests\HIVE.Tests.csproj", "{3FF25138-F58E-4536-8B9E-7311D0DE40D4}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -12,5 +16,12 @@ Global
 		{68DE72CB-1EAB-4202-AE6F-0071721F00E0}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{68DE72CB-1EAB-4202-AE6F-0071721F00E0}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{68DE72CB-1EAB-4202-AE6F-0071721F00E0}.Release|Any CPU.Build.0 = Release|Any CPU
+		{3FF25138-F58E-4536-8B9E-7311D0DE40D4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3FF25138-F58E-4536-8B9E-7311D0DE40D4}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3FF25138-F58E-4536-8B9E-7311D0DE40D4}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3FF25138-F58E-4536-8B9E-7311D0DE40D4}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{3FF25138-F58E-4536-8B9E-7311D0DE40D4} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal

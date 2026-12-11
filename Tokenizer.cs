@@ -18,17 +18,15 @@ public sealed class Tokenizer
 
         while (position < text.Length)
         {
-            if (char.IsWhiteSpace(text[position]))
-            {
-                position++;
-                continue;
-            }
-
             var start = position;
             TokenKind kind;
             IReadOnlyList<Word> words = [];
 
-            if (text.TryReadWord(ref position))
+            if (text.TryReadWhitespace(ref position))
+            {
+                kind = TokenKind.Whitespace;
+            }
+            else if (text.TryReadWord(ref position))
             {
                 words = _matcher.MatchWord(text[start..position]);
                 kind = words.Count > 0 ? TokenKind.Word : TokenKind.UnknownWord;

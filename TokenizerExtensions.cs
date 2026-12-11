@@ -4,6 +4,17 @@ namespace HIVE;
 
 internal static class TokenizerExtensions
 {
+    internal static bool TryReadWhitespace(this string text, ref int position)
+    {
+        if (!char.IsWhiteSpace(text[position]))
+            return false;
+
+        do
+            position++;
+        while (position < text.Length && char.IsWhiteSpace(text[position]));
+        return true;
+    }
+
     internal static bool TryReadWord(this string text, ref int position)
     {
         if (!char.IsLetter(text[position]))
