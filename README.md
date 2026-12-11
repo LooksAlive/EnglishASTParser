@@ -84,6 +84,11 @@ apostrophes are separate. Decimal numbers, comma thousands groups and scientific
 notation are supported. Punctuation/symbols are retained, including grouped
 `...` and `--`. No regular expressions are used.
 
+Token rules are string extensions in `TokenizerExtensions.cs`. Add a rule to
+the ordered checks in `Tokenizer.Tokenize` before the punctuation/symbol
+fallback. A `TryRead` rule advances the UTF-16 position on success and leaves it
+unchanged when it does not match; the caller invokes rules only within the text.
+
 Each token has the exact source `Text`, a `Location` (`Start`, `Length`, exclusive
 `End`, in UTF-16 indices), a `Kind` and its possible `Words`:
 
