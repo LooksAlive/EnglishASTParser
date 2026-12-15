@@ -100,7 +100,7 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
         if (count is 0 or > 2)
             return null;
 
-        var head = new NounPhraseNode(_cursor.LocationFrom(start), _cursor.TokensFrom(start));
+        var head = NounPhraseAnalyzer.Analyze(new NounPhraseNode(_cursor.LocationFrom(start), _cursor.TokensFrom(start)));
         return AtEnd() ? new SentenceParse(null, [], new FragmentNode(head.Location, head)) : null;
     }
 
@@ -127,7 +127,7 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
             if (TokenCursor.IsPronounContraction(first))
             {
                 _cursor.Consume();
-                var contractedSubject = new NounPhraseNode(first.Location, [first]);
+                var contractedSubject = NounPhraseAnalyzer.Analyze(new NounPhraseNode(first.Location, [first]));
                 return ParsePredicate(start, leadIns, contractedSubject, depth, first);
             }
 
@@ -298,18 +298,32 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
         }
 
         ClauseNode? nested;
+        var markerIsSubject = false;
         if (RelativePronouns.Contains(conjunction.Text) && _cursor.Current is { } verb &&
             TokenCursor.HasKind(verb, WordKind.Verb))
         {
-            var subject = new NounPhraseNode(conjunction.Location, [conjunction]);
+            var subject = NounPhraseAnalyzer.Analyze(new NounPhraseNode(conjunction.Location, [conjunction]));
             nested = ParsePredicate(_cursor.Position, [], subject, depth + 1);
+            markerIsSubject = true;
         }
         else
         {
             nested = ParseClause(depth + 1);
         }
-        return nested is null ? null : new SubordinateClauseNode(conjunction, nested);
+        return nested is null
+            ? null
+            : new SubordinateClauseNode(conjunction, nested) { Type = ClassifySubordinate(conjunction, markerIsSubject) };
     }
+
+    private static SubordinationType ClassifySubordinate(Token marker, bool markerIsSubject) =>
+        marker.Text.ToLowerInvariant() switch
+        {
+            "who" or "whom" or "whose" or "which" or "where" when markerIsSubject => SubordinationType.Relative,
+            "that" => markerIsSubject ? SubordinationType.Relative : SubordinationType.Content,
+            "what" or "who" or "whom" or "whose" or "which" or "how" or "why" or "if" or "whether" or "when" or "where"
+                when !markerIsSubject => SubordinationType.Interrogative,
+            _ => SubordinationType.Adverbial
+        };
 
     private InfinitiveNode? ParseInfinitive()
     {
@@ -431,12 +445,13 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
             }
         }
 
-        return new NounPhraseNode(_cursor.LocationFrom(start), _cursor.TokensFrom(start));
+        return NounPhraseAnalyzer.Analyze(new NounPhraseNode(_cursor.LocationFrom(start), _cursor.TokensFrom(start)));
     }
 
     private bool ConsumeNounPhrase(bool stopAtVerb)
     {
         var hasHead = false;
+        var afterNoun = false;
         while (_cursor.Current is { } token)
         {
             if (!hasHead && TokenCursor.IsComma(token) && _cursor.PeekNext() is { } next &&
@@ -449,10 +464,18 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
             if (TokenCursor.IsPronounContraction(token))
                 break;
 
+            // A determiner right after a noun starts the next noun phrase ("gave [the manager] [a report]").
+            if (afterNoun && TokenCursor.HasKind(token, WordKind.Determiner) && !TokenCursor.HasKind(token, WordKind.Adjective) &&
+                !TokenCursor.HasKind(token, WordKind.Preposition))
+                break;
+
             if ((stopAtVerb && hasHead && TokenCursor.HasKind(token, WordKind.Verb)) ||
                 TokenCursor.IsNominalBoundary(token) || !(TokenCursor.IsNominal(token) || IsModifierAdverb(token)))
                 break;
             hasHead |= TokenCursor.IsNominalHead(token);
+            afterNoun = (TokenCursor.HasKind(token, WordKind.Noun) || TokenCursor.HasKind(token, WordKind.Pronoun)) &&
+                        !TokenCursor.HasKind(token, WordKind.Determiner) && !TokenCursor.HasKind(token, WordKind.Verb) &&
+                        !TokenCursor.HasKind(token, WordKind.Adverb);
             _cursor.Consume();
         }
         return hasHead;

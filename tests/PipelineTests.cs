@@ -214,6 +214,24 @@ public sealed class PipelineTests
     }
 
     [Fact]
+    public void ParserAssignsGrammaticalRolesAndNounPhraseHeads()
+    {
+        var result = new Parser().Parse(Tokenizer.Value.Tokenize("The large red car in the garden was the focus."));
+        var sentence = Assert.Single(Assert.Single(result.Document.Paragraphs).Sentences);
+        var clause = Assert.IsType<ClauseNode>(sentence.Clause);
+        Assert.Equal("car", clause.Subject.Head?.Text);
+        Assert.Equal(["The"], clause.Subject.Determiners.Select(t => t.Text));
+        Assert.Equal(["large", "red"], clause.Subject.Adjectives.Select(t => t.Text));
+        Assert.Equal(GrammaticalRole.SubjectComplement, Assert.Single(clause.Arguments).Role);
+        Assert.Equal(["car", "garden", "focus"], SyntaxWalker.NounPhrases(sentence).Select(p => p.Head!.Text));
+
+        result = new Parser().Parse(Tokenizer.Value.Tokenize("The employee gave the manager a report."));
+        clause = Assert.IsType<ClauseNode>(Assert.Single(Assert.Single(result.Document.Paragraphs).Sentences).Clause);
+        Assert.Equal("manager", clause.IndirectObject?.Head?.Text);
+        Assert.Equal("report", clause.DirectObject?.Head?.Text);
+    }
+
+    [Fact]
     public void AstJsonSerializesNodesWithTypeDiscriminators()
     {
         var result = new Parser().Parse(Tokenizer.Value.Tokenize("She reads a book. Introduction."));
@@ -221,7 +239,10 @@ public sealed class PipelineTests
         var sentences = json.RootElement.GetProperty("document").GetProperty("paragraphs")[0].GetProperty("sentences");
         Assert.Equal("Sentence", sentences[0].GetProperty("type").GetString());
         Assert.Equal("Clause", sentences[0].GetProperty("clause").GetProperty("type").GetString());
-        Assert.Equal("a book", sentences[0].GetProperty("clause").GetProperty("object").GetProperty("text").GetString());
+        var arguments = sentences[0].GetProperty("clause").GetProperty("arguments");
+        Assert.Equal("DirectObject", arguments[0].GetProperty("role").GetString());
+        Assert.Equal("a book", arguments[0].GetProperty("value").GetProperty("text").GetString());
+        Assert.Equal("book", arguments[0].GetProperty("value").GetProperty("head").GetString());
         Assert.Equal("Fragment", sentences[1].GetProperty("fragment").GetProperty("type").GetString());
     }
 

@@ -174,6 +174,13 @@ in `ClauseNode.LeadIns`, prepositional modifiers on the subject
 bracketed citations such as `[1 - 3]`, which are skipped and stay attached to the
 preceding sentence. Trailing `:`, `;` and `,` are tolerated.
 
+All nodes derive from `SyntaxNode`. Noun phrases expose an explicit `Head`, `Determiners`,
+`Adjectives` (premodifiers) and list `Conjuncts`; clauses expose post-verb `Arguments` with a
+`GrammaticalRole` (`DirectObject`, `IndirectObject`, `SubjectComplement`, ...); subordinate clauses
+carry a `SubordinationType` (`Content`, `Relative`, `Adverbial`, `Interrogative`).
+`SyntaxWalker.NounPhrases(sentence)` returns a flat, reading-order list of the sentence's noun
+phrases (also emitted as `mentions` in the JSON) for linking entities across sentences.
+
 `AstJson.Serialize(ParseResult)` renders the tree as JSON with a `type` per node
 (`Document`, `Sentence`, `Clause`, `Fragment`, `NounPhrase`, `Token`, ...). By default
 only structure is emitted; word details and locations are opt-in via

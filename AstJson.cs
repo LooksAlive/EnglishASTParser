@@ -47,6 +47,10 @@ public sealed class AstJson(AstJsonOptions? options = null)
         }
         if (node.Fragment is not null)
             json["fragment"] = Convert(node.Fragment);
+        // Flat, reading-order list of mentioned entities (noun-phrase heads) for linking across sentences.
+        var mentions = SyntaxWalker.NounPhrases(node).Where(p => p.Head is not null).Select(p => p.Head!.Text).ToArray();
+        if (mentions.Length > 0)
+            json["mentions"] = Array(mentions, text => (JsonNode?)text);
     });
 
     public JsonObject Convert(FragmentNode node) => Node("Fragment", node.Location, json =>
@@ -61,10 +65,8 @@ public sealed class AstJson(AstJsonOptions? options = null)
         AddList(json, "leadIns", node.LeadIns, Convert);
         json["subject"] = Convert(node.Subject);
         json["verb"] = Convert(node.Verb);
-        if (node.Object is not null)
-            json["object"] = Convert(node.Object);
+        AddList(json, "arguments", node.Arguments, Convert);
         AddList(json, "modifiers", node.Modifiers, Convert);
-        AddList(json, "complements", node.Complements, Convert);
         AddList(json, "adjuncts", node.Adjuncts, Convert);
         AddList(json, "infinitives", node.Infinitives, Convert);
         AddList(json, "predicateCoordinations", node.PredicateCoordinations, Convert);
@@ -85,8 +87,15 @@ public sealed class AstJson(AstJsonOptions? options = null)
         json["clause"] = Convert(node.Clause);
     });
 
+    public JsonObject Convert(ArgumentNode node) => Node("Argument", node.Location, json =>
+    {
+        json["role"] = node.Role.ToString();
+        json["value"] = Convert(node.Value);
+    });
+
     public JsonObject Convert(SubordinateClauseNode node) => Node("SubordinateClause", node.Location, json =>
     {
+        json["subordination"] = node.Type.ToString();
         json["conjunction"] = Convert(node.Conjunction);
         json["clause"] = Convert(node.Clause);
     });
@@ -109,12 +118,25 @@ public sealed class AstJson(AstJsonOptions? options = null)
     public JsonObject Convert(NounPhraseNode node) => Node("NounPhrase", node.Location, json =>
     {
         json["text"] = Text(node.Tokens);
+        if (node.Head is not null)
+            json["head"] = node.Head.Text;
+        if (node.Determiners.Count > 0)
+            json["determiners"] = Array(node.Determiners, token => (JsonNode?)token.Text);
+        if (node.Adjectives.Count > 0)
+            json["adjectives"] = Array(node.Adjectives, token => (JsonNode?)token.Text);
+        if (node.Conjunction is not null)
+            json["conjunction"] = node.Conjunction.Text;
+        AddList(json, "conjuncts", node.Conjuncts, Convert);
         AddTokens(json, node.Tokens);
         AddList(json, "modifiers", node.Modifiers, Convert);
     });
 
     public JsonObject Convert(VerbPhraseNode node) => Node("VerbPhrase", node.Location, json =>
     {
+        if (node.Head is not null)
+            json["head"] = node.Head.Text;
+        if (node.Auxiliaries.Count > 0)
+            json["auxiliaries"] = Array(node.Auxiliaries, token => (JsonNode?)token.Text);
         json["text"] = Text(node.Tokens);
         AddTokens(json, node.Tokens);
     });
