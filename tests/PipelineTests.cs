@@ -26,7 +26,7 @@ public sealed class PipelineTests
         Assert.Equal(2, result.Document.Paragraphs.Count);
         Assert.Equal(2, result.Document.Paragraphs[0].Sentences.Count);
         Assert.Single(result.Document.Paragraphs[1].Sentences);
-        var unknown = Assert.Single(result.Diagnostics);
+        var unknown = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == "unknown-word");
         Assert.Equal("unknown-word", unknown.Code);
         Assert.Equal("flibblexyz", text.Substring(unknown.Location.Start, unknown.Location.Length));
     }
@@ -44,6 +44,199 @@ public sealed class PipelineTests
     {
         var tokens = new[] { new Token("x", TokenKind.Symbol, new Location(1, 1)) };
         Assert.Throws<ArgumentException>(() => new Parser().Parse(tokens));
+    }
+
+    [Theory]
+    [InlineData("Peter has one god.", "Peter", "has", "one god")]
+    [InlineData("She reads a book.", "She", "reads", "a book")]
+    [InlineData("The cat has seen a dog.", "The cat", "has seen", "a dog")]
+    public void ParserBuildsClauseNodesFromTokens(string text, string subject, string verb, string obj)
+    {
+        var result = new Parser().Parse(Tokenizer.Value.Tokenize(text));
+        var sentence = Assert.Single(Assert.Single(result.Document.Paragraphs).Sentences);
+        Assert.True(sentence.Clause is not null, string.Join(" | ", sentence.Tokens.Select(token =>
+            $"{token.Text}: {string.Join(", ", token.Words.Select(word => $"{word.Lemma}/{word.Kind}"))}")));
+        var clause = Assert.IsType<ClauseNode>(sentence.Clause);
+        Assert.Equal(subject, string.Concat(clause.Subject.Tokens.Select(token => token.Text)));
+        Assert.Equal(verb, string.Concat(clause.Verb.Tokens.Select(token => token.Text)));
+        Assert.Equal(obj, string.Concat(Assert.IsType<NounPhraseNode>(clause.Object).Tokens.Select(token => token.Text)));
+        Assert.Equal(text.Substring(clause.Location.Start, clause.Location.Length),
+            $"{subject} {verb} {obj}");
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == "unparsed-sentence");
+    }
+
+    [Fact]
+    public void ParserRetainsIntransitiveAndUnsupportedSentences()
+    {
+        const string text = "Birds fly. She reads while singing.";
+        var result = new Parser().Parse(Tokenizer.Value.Tokenize(text));
+        var sentences = Assert.Single(result.Document.Paragraphs).Sentences;
+        var clause = Assert.IsType<ClauseNode>(sentences[0].Clause);
+        Assert.Null(clause.Object);
+        Assert.Null(sentences[1].Clause);
+        var diagnostic = Assert.Single(result.Diagnostics, item => item.Code == "unparsed-sentence");
+        Assert.Equal("She reads while singing.", diagnostic.Text);
+        Assert.Equal(diagnostic.Text, text.Substring(diagnostic.Location.Start, diagnostic.Location.Length));
+        Assert.Equal(text, string.Concat(sentences.SelectMany(sentence => sentence.Tokens).Select(token => token.Text)));
+    }
+
+    [Fact]
+    public void ParserBuildsPrepositionalPhrasesWithNestedNounPhrases()
+    {
+        const string text = "She reads a book by the window in the house.";
+        var result = new Parser().Parse(Tokenizer.Value.Tokenize(text));
+        var clause = Assert.IsType<ClauseNode>(Assert.Single(Assert.Single(result.Document.Paragraphs).Sentences).Clause);
+        Assert.Equal("a book", string.Concat(Assert.IsType<NounPhraseNode>(clause.Object).Tokens.Select(token => token.Text)));
+        Assert.Collection(clause.Modifiers,
+            first =>
+            {
+                Assert.Equal("by", first.Preposition.Text);
+                Assert.Equal("the window", string.Concat(first.Object.Tokens.Select(token => token.Text)));
+                Assert.Equal("by the window", text.Substring(first.Location.Start, first.Location.Length));
+            },
+            second =>
+            {
+                Assert.Equal("in", second.Preposition.Text);
+                Assert.Equal("the house", string.Concat(second.Object.Tokens.Select(token => token.Text)));
+                Assert.Equal("in the house", text.Substring(second.Location.Start, second.Location.Length));
+            });
+        Assert.Equal(text[..^1], text.Substring(clause.Location.Start, clause.Location.Length));
+        Assert.DoesNotContain(result.Diagnostics, item => item.Code == "unparsed-sentence");
+    }
+
+    [Fact]
+    public void ParserCanFollowAnIntransitiveVerbWithAPrepositionalPhrase()
+    {
+        const string text = "She reads in the garden.";
+        var result = new Parser().Parse(Tokenizer.Value.Tokenize(text));
+        var clause = Assert.IsType<ClauseNode>(Assert.Single(Assert.Single(result.Document.Paragraphs).Sentences).Clause);
+        Assert.Null(clause.Object);
+        var modifier = Assert.Single(clause.Modifiers);
+        Assert.Equal("in", modifier.Preposition.Text);
+        Assert.Equal("the garden", string.Concat(modifier.Object.Tokens.Select(token => token.Text)));
+        Assert.DoesNotContain(result.Diagnostics, item => item.Code == "unparsed-sentence");
+    }
+
+    [Fact]
+    public void ParserBuildsCoordinatedClauses()
+    {
+        const string text = "She reads a book and he writes a letter.";
+        var result = new Parser().Parse(Tokenizer.Value.Tokenize(text));
+        var sentence = Assert.Single(Assert.Single(result.Document.Paragraphs).Sentences);
+        Assert.NotNull(sentence.Clause);
+        var coordination = Assert.Single(sentence.Coordinations);
+        Assert.Equal("and", coordination.Conjunction.Text);
+        Assert.Equal("he", string.Concat(coordination.Clause.Subject.Tokens.Select(token => token.Text)));
+        Assert.Equal("writes", string.Concat(coordination.Clause.Verb.Tokens.Select(token => token.Text)));
+        Assert.Equal("a letter", string.Concat(Assert.IsType<NounPhraseNode>(coordination.Clause.Object).Tokens.Select(token => token.Text)));
+        Assert.Equal("and he writes a letter", text.Substring(coordination.Location.Start, coordination.Location.Length));
+        Assert.DoesNotContain(result.Diagnostics, item => item.Code == "unparsed-sentence");
+    }
+
+    [Fact]
+    public void ParserDescendsIntoNestedSubordinateClauses()
+    {
+        const string text = "She reads because he writes because birds fly.";
+        var result = new Parser().Parse(Tokenizer.Value.Tokenize(text));
+        var sentence = Assert.Single(Assert.Single(result.Document.Paragraphs).Sentences);
+        var clause = Assert.IsType<ClauseNode>(sentence.Clause);
+        var first = Assert.IsType<SubordinateClauseNode>(clause.Subordinate);
+        var second = Assert.IsType<SubordinateClauseNode>(first.Clause.Subordinate);
+        Assert.Equal("because", first.Conjunction.Text);
+        Assert.Equal("he", string.Concat(first.Clause.Subject.Tokens.Select(token => token.Text)));
+        Assert.Equal("birds", string.Concat(second.Clause.Subject.Tokens.Select(token => token.Text)));
+        Assert.Equal("fly", string.Concat(second.Clause.Verb.Tokens.Select(token => token.Text)));
+        Assert.Equal("because he writes because birds fly",
+            text.Substring(first.Location.Start, first.Location.Length));
+        Assert.DoesNotContain(result.Diagnostics, item => item.Code == "unparsed-sentence");
+    }
+
+    [Fact]
+    public void ParserReportsExcessiveClauseNestingWithoutLosingTokens()
+    {
+        var text = string.Concat(Enumerable.Repeat("She reads because ", 128)) + "she reads.";
+        var result = new Parser().Parse(Tokenizer.Value.Tokenize(text));
+        var sentence = Assert.Single(Assert.Single(result.Document.Paragraphs).Sentences);
+        Assert.Null(sentence.Clause);
+        Assert.Equal(text, string.Concat(sentence.Tokens.Select(token => token.Text)));
+        Assert.Contains(result.Diagnostics, item => item.Code == "unparsed-sentence" && item.Text == text);
+    }
+
+    [Theory]
+    [InlineData("She reads in.")]
+    [InlineData("She reads a book and.")]
+    [InlineData("She reads because.")]
+    public void ParserReportsIncompleteBranches(string text)
+    {
+        var result = new Parser().Parse(Tokenizer.Value.Tokenize(text));
+        var sentence = Assert.Single(Assert.Single(result.Document.Paragraphs).Sentences);
+        Assert.Null(sentence.Clause);
+        Assert.Empty(sentence.Coordinations);
+        Assert.Contains(result.Diagnostics, item => item.Code == "unparsed-sentence" && item.Text == text);
+        Assert.Equal(text, string.Concat(sentence.Tokens.Select(token => token.Text)));
+    }
+
+    [Fact]
+    public void ParserKeepsUnknownProperNounAndItsDiagnostic()
+    {
+        const string text = "Zogblor reads a book.";
+        var result = new Parser().Parse(Tokenizer.Value.Tokenize(text));
+        var clause = Assert.IsType<ClauseNode>(Assert.Single(Assert.Single(result.Document.Paragraphs).Sentences).Clause);
+        Assert.Equal("Zogblor", Assert.Single(clause.Subject.Tokens).Text);
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "unknown-word" && diagnostic.Text == "Zogblor");
+    }
+
+    [Fact]
+    public void ParserBuildsFragmentsForHeadingsAndTitles()
+    {
+        var heading = Assert.Single(Assert.Single(new Parser().Parse(Tokenizer.Value.Tokenize("Introduction.")).Document.Paragraphs).Sentences);
+        Assert.Null(heading.Clause);
+        Assert.Equal("Introduction", string.Concat(Assert.IsType<FragmentNode>(heading.Fragment).Head.Tokens.Select(token => token.Text)));
+
+        var result = new Parser().Parse(Tokenizer.Value.Tokenize("Reason for discrimination."));
+        var fragment = Assert.IsType<FragmentNode>(Assert.Single(Assert.Single(result.Document.Paragraphs).Sentences).Fragment);
+        Assert.Equal("Reason", string.Concat(fragment.Head.Tokens.Select(token => token.Text)));
+        Assert.Equal("for", Assert.Single(fragment.Modifiers).Preposition.Text);
+        Assert.Empty(result.Diagnostics);
+    }
+
+    [Fact]
+    public void ParserBuildsLeadInsAndSubjectModifiers()
+    {
+        var result = new Parser().Parse(Tokenizer.Value.Tokenize("In the garden, the children played."));
+        var clause = Assert.IsType<ClauseNode>(Assert.Single(Assert.Single(result.Document.Paragraphs).Sentences).Clause);
+        Assert.Equal("In the garden", string.Concat(Assert.Single(clause.LeadIns).Tokens.Select(token => token.Text)));
+        Assert.Equal("the children", string.Concat(clause.Subject.Tokens.Select(token => token.Text)));
+
+        result = new Parser().Parse(Tokenizer.Value.Tokenize("The cat in the garden sleeps."));
+        clause = Assert.IsType<ClauseNode>(Assert.Single(Assert.Single(result.Document.Paragraphs).Sentences).Clause);
+        Assert.Equal("in", Assert.Single(clause.Subject.Modifiers).Preposition.Text);
+    }
+
+    [Fact]
+    public void AstJsonSerializesNodesWithTypeDiscriminators()
+    {
+        var result = new Parser().Parse(Tokenizer.Value.Tokenize("She reads a book. Introduction."));
+        using var json = JsonDocument.Parse(AstJson.Serialize(result));
+        var sentences = json.RootElement.GetProperty("document").GetProperty("paragraphs")[0].GetProperty("sentences");
+        Assert.Equal("Sentence", sentences[0].GetProperty("type").GetString());
+        Assert.Equal("Clause", sentences[0].GetProperty("clause").GetProperty("type").GetString());
+        Assert.Equal("a book", sentences[0].GetProperty("clause").GetProperty("object").GetProperty("text").GetString());
+        Assert.Equal("Fragment", sentences[1].GetProperty("fragment").GetProperty("type").GetString());
+    }
+
+    [Fact]
+    public void ParserReportsUnsupportedInlineMarkdownWithoutLosingTokens()
+    {
+        const string text = "  She reads `a book`.\n";
+        var tokens = new MarkdownTokenizer(Tokenizer.Value).Tokenize(text).Tokens;
+        var result = new Parser().Parse(tokens);
+        var sentence = Assert.Single(Assert.Single(result.Document.Paragraphs).Sentences);
+        Assert.Null(sentence.Clause);
+        Assert.Equal(text, string.Concat(sentence.Tokens.Select(token => token.Text)));
+        var diagnostic = Assert.Single(result.Diagnostics, item => item.Code == "unparsed-sentence");
+        Assert.Equal("She reads `a book`.", diagnostic.Text);
+        Assert.Equal(diagnostic.Text, text.Substring(diagnostic.Location.Start, diagnostic.Location.Length));
     }
 
     [Theory]

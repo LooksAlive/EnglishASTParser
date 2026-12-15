@@ -2,8 +2,7 @@
 
 An English-language parser project targeting a readable AST, built with .NET 10.
 Current stage: read the local WordNet database, convert documents to Markdown,
-and build a structural AST with lexical matches. Grammatical roles are not yet
-parsed.
+and build an AST with lexical matches and a limited clause parser.
 
 ## Run and inspect sentences
 
@@ -18,10 +17,15 @@ The sentence file is copied to build/publish output alongside the application.
 Missing or malformed JSON, an empty array, and null/blank sentences produce an
 explicit error and nonzero exit code.
 
-For each document, output shows its text, non-whitespace tokens, recognized
-tokens, and an AST summary. Recognition means at least one lexical match, not a
-context-resolved part of speech. WordNet definitions and relations remain loaded
-but are not printed.
+Output shows up to three passed and three failed examples, followed by totals
+and percentages. Each JSON entry (or the entire `--input` document) counts as
+one item. It passes when the parser returns exactly one sentence with a clause;
+multiple detected sentences or no clause count as failure. Unknown-word
+diagnostics alone do not cause failure. This measures coverage, not whether
+the AST is linguistically correct. Examples show their text, tokens, recognized
+words, AST summary and diagnostics. Recognition means at least one lexical
+match, not a context-resolved part of speech. WordNet definitions and relations
+remain loaded but are not printed.
 
 To read a file instead and optionally write diagnostics:
 
@@ -138,6 +142,44 @@ and returns a `ParseResult` containing `DocumentNode`, `ParagraphNode`, and
 whitespace-only input is retained. Blank lines split paragraphs and `.`, `...`,
 `!`, and `?` end sentences using a simple punctuation heuristic. Abbreviations,
 quoted text and other ambiguous cases are not linguistically resolved.
+Sentence detection is separate from the token-by-token descending parser.
+`SentenceParser` parses clauses and phrases using `TokenCursor` for token
+navigation and lexical checks. For a supported sentence, `SentenceNode.Clause`
+contains a subject noun phrase, a verb phrase, an optional object noun phrase,
+and zero or more prepositional phrases, each containing a preposition and a
+noun phrase. Additional complete clauses joined by `and`, `or`, or `but` are
+available in `SentenceNode.Coordinations`. A clause can also contain a nested
+`because` clause; nesting is limited to 128 clauses. For example, `Peter has one god.`
+gives `Peter`, `has`, and `one god`. Phrase spans exclude surrounding whitespace
+and sentence punctuation; `SentenceNode.Tokens` retains the complete source.
+
+The grammar recognizes noun/pronoun/number heads with determiners and adjectives,
+a verb (optionally with auxiliaries), an optional noun phrase object,
+prepositional phrases, and a nested `because` clause. Capitalized words can also act as noun heads when their
+lexical matches do not include a determiner, verb, preposition, or conjunction;
+unknown words still produce an unknown-word diagnostic. The parser chooses the
+first eligible verb after a subject head and retains lexical alternatives on each
+token; this is a heuristic, not reliable disambiguation. Prepositional phrases
+are recorded at clause level without claiming whether they modify a verb or noun.
+Inverted questions, coordination within a phrase, inline Markdown formatting and other
+unsupported structures are not parsed as clauses. An unsupported sentence
+retains all its tokens, has a null `Clause` and `Fragment`, and produces an `unparsed-sentence`
+diagnostic. Non-prose-only input does not produce that diagnostic.
+
+Beyond plain clauses, the parser recognizes verbless fragments such as headings
+(`Introduction.`, `Reason for discrimination:`) in `SentenceNode.Fragment`, leading
+adverbs and comma-terminated prepositional phrases (`Indeed,`, `In many respects,`)
+in `ClauseNode.LeadIns`, prepositional modifiers on the subject
+(`NounPhraseNode.Modifiers`), adverbs inside verb phrases (`should not be lost`) and
+bracketed citations such as `[1 - 3]`, which are skipped and stay attached to the
+preceding sentence. Trailing `:`, `;` and `,` are tolerated.
+
+`AstJson.Serialize(ParseResult)` renders the tree as JSON with a `type` per node
+(`Document`, `Sentence`, `Clause`, `Fragment`, `NounPhrase`, `Token`, ...). By default
+only structure is emitted; word details and locations are opt-in via
+`AstJsonOptions(IncludeWords, IncludeLocations)`. The console runner prints this JSON
+and accepts `--json-words`, `--json-locations` and `--text "<sentence>"` (parse one
+ad-hoc sentence).
 Locations are UTF-16 offsets into the **Markdown being processed**, not the
 original HTML or LaTeX. Token text and locations reconstruct that Markdown
 exactly, including whitespace and opaque content.
@@ -146,9 +188,8 @@ The JSON report has a version, an optional source reference per document, and
 diagnostic records containing a code, message, text and location. Conversion
 diagnostics are separate and use OfficeIMO's original-source location, when
 available; they must not be interpreted as Markdown token offsets. Currently the
-parser emits `unknown-word` records; the same structure can represent unparsed
-spans when grammatical parsing is added. Unknown words remain in the AST and do
-not cause parsing to fail. Unsupported input formats and conversion errors fail
+parser emits `unknown-word` and `unparsed-sentence` records. Unknown words
+remain in the AST and do not cause parsing to fail. Unsupported input formats and conversion errors fail
 explicitly and are not represented as successful parse diagnostics.
 
 Run the focused tests with:
@@ -169,9 +210,16 @@ Multiple possibilities are retained (`saw` can be a noun, the verb *saw*, or a
 form of *see*). Contractions are kept intact but not expanded. Names, slang and
 some contractions will remain unknown. Compounds can be looked up explicitly
 with spaces or underscores but are not automatically merged across spaces.
-No contextual part of speech, tense, sense or sentence grammar is claimed yet.
+Lexical alternatives are not resolved to a unique part of speech, tense or sense.
 
 ## Data provenance
+
+Sentences in `sentences.json` include text from the test split of
+[Universal Dependencies English GUM, release 2.18](https://github.com/UniversalDependencies/UD_English-GUM/tree/r2.18).
+It is distributed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/);
+see its bundled [license and attribution notice](datasets/ud-english-gum-r2.18/LICENSE.txt).
+The [original corpus file](datasets/ud-english-gum-r2.18/en_gum-ud-test.conllu)
+retains document-level author and source metadata.
 
 The bundled `english-wordnet-2025/oewn2025` contains
 [Open English WordNet](https://en-word.net/) in the Princeton-compatible format.

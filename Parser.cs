@@ -19,7 +19,23 @@ public sealed class Parser
                 return;
             var first = sentenceTokens[0].Location.Start;
             var end = sentenceTokens[^1].Location.End;
-            sentences.Add(new SentenceNode(new Location(first, end - first), sentenceTokens.ToArray()));
+            var tokensInSentence = sentenceTokens.ToArray();
+            var parsed = new SentenceParser(tokensInSentence).Parse();
+            sentences.Add(new SentenceNode(new Location(first, end - first), tokensInSentence)
+            {
+                Clause = parsed?.Clause,
+                Coordinations = parsed?.Coordinations ?? [],
+                Fragment = parsed?.Fragment
+            });
+            if (parsed is null && tokensInSentence.Any(token =>
+                    token.Kind is TokenKind.Word or TokenKind.UnknownWord or TokenKind.Number))
+            {
+                var content = tokensInSentence.Where(token => token.Kind != TokenKind.Whitespace).ToArray();
+                var location = new Location(content[0].Location.Start, content[^1].Location.End - content[0].Location.Start);
+                diagnostics.Add(new ParseDiagnostic("unparsed-sentence", "Sentence does not match the supported clause grammar or exceeds the nesting limit.",
+                    string.Concat(tokensInSentence.Select(token => token.Text))
+                        .Substring(location.Start - first, location.Length), location));
+            }
             sentenceTokens.Clear();
             sentenceEnded = false;
         }
@@ -35,13 +51,20 @@ public sealed class Parser
             sentences.Clear();
         }
 
-        foreach (var token in tokens)
+        var citationUntil = -1;
+        for (var index = 0; index < tokens.Count; index++)
         {
+            var token = tokens[index];
+            if (token is not null && index > citationUntil && TokenCursor.NumericCitationEnd(tokens, index) is var end and >= 0)
+                citationUntil = end;
+            var inCitation = index <= citationUntil;
+
             if (token is null || string.IsNullOrEmpty(token.Text) ||
                 token.Location.Start != position || token.Location.Length != token.Text.Length)
                 throw new ArgumentException("Tokens must cover the text contiguously in order, with nonempty text and matching UTF-16 locations.", nameof(tokens));
 
-            if (sentenceEnded && token.Kind != TokenKind.Whitespace && !IsClosingPunctuation(token))
+            if (sentenceEnded && token.Kind != TokenKind.Whitespace && !TokenCursor.IsClosingPunctuation(token) &&
+                !inCitation && !TokenCursor.IsCitation(token))
                 FinishSentence();
 
             sentenceTokens.Add(token);
@@ -62,10 +85,6 @@ public sealed class Parser
 
     private static bool IsSentenceTerminator(Token token) =>
         token.Kind == TokenKind.Punctuation && token.Text is "." or "..." or "!" or "?";
-
-    private static bool IsClosingPunctuation(Token token) =>
-        token.Kind == TokenKind.Punctuation &&
-        token.Text is "." or "..." or "!" or "?" or "\"" or "'" or "\u2019" or "\u201d" or ")" or "]" or "}";
 
     private static bool HasParagraphBreak(string text)
     {
