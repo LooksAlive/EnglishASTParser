@@ -3,144 +3,151 @@ using System.Text.Json.Nodes;
 
 namespace HIVE;
 
-// Locations and lexical lemmas are omitted by default so the log shows only the semantic structure.
 public sealed record AstJsonOptions(bool IncludeLocations = false, bool IncludeWords = false);
 
-// Projects a semantic document to JSON: nodes with short ids ("n1"), relationships between those ids, and diagnostics.
 public sealed class AstJson(AstJsonOptions? options = null)
 {
-    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, MaxDepth = 1024 };
+    private static readonly JsonSerializerOptions Compact = new() { MaxDepth = 1024 };
     private readonly AstJsonOptions _options = options ?? new AstJsonOptions();
 
     public static string Serialize(DocumentNode document, AstJsonOptions? options = null, bool indented = true) =>
-        new AstJson(options).Convert(document).ToJsonString(indented ? Indented : null);
+        new AstJson(options).Convert(document).ToJsonString(indented ? Indented : Compact);
 
-    public JsonObject Convert(DocumentNode document)
+    public JsonObject Convert(DocumentNode document) => new()
     {
-        var aliases = new Dictionary<Guid, string>();
-        foreach (var node in document.Nodes)
-            aliases[node.Id] = "n" + (aliases.Count + 1);
-        var labels = document.Nodes.ToDictionary(node => node.Id, Label);
-
-        var json = new JsonObject
+        ["text"] = document.Text,
+        ["paragraphs"] = Array(document.Paragraphs, paragraph => WithLocation(new JsonObject
         {
-            ["nodes"] = Array(document.Nodes, node => Convert(node, aliases)),
-            ["relationships"] = Array(document.Relationships, relationship =>
-            {
-                var item = new JsonObject
-                {
-                    ["type"] = relationship.Type.ToString(),
-                    ["source"] = aliases.GetValueOrDefault(relationship.SourceId),
-                    ["target"] = aliases.GetValueOrDefault(relationship.TargetId),
-                    ["description"] = $"{labels.GetValueOrDefault(relationship.SourceId)} -{relationship.Type}-> {labels.GetValueOrDefault(relationship.TargetId)}"
-                };
-                AddLocation(item, relationship.Location);
-                return item;
-            }),
-            ["sentences"] = Array(document.Sentences, sentence =>
-            {
-                var item = new JsonObject { ["understood"] = sentence.Understood };
-                AddLocation(item, sentence.Location);
-                return item;
-            }),
-            ["diagnostics"] = Array(document.Diagnostics, diagnostic =>
-            {
-                var item = new JsonObject
-                {
-                    ["code"] = diagnostic.Code,
-                    ["message"] = diagnostic.Message,
-                    ["text"] = diagnostic.Text
-                };
-                AddLocation(item, diagnostic.Location);
-                return item;
-            })
-        };
-        return json;
-    }
-
-    private JsonObject Convert(AstNode node, IReadOnlyDictionary<Guid, string> aliases)
-    {
-        var json = new JsonObject { ["id"] = aliases[node.Id], ["type"] = node.GetType().Name.Replace("Node", "") };
-        switch (node)
+            ["sentences"] = Array(paragraph.Sentences, ConvertSentence)
+        }, paragraph.Location)),
+        ["diagnostics"] = Array(document.Diagnostics, diagnostic => WithLocation(new JsonObject
         {
-            case EntityNode entity:
-                json["text"] = entity.Text;
-                json["number"] = entity.Number.ToString();
-                if (_options.IncludeWords && entity.Lemma is not null)
-                    json["lemma"] = entity.Lemma;
-                json["mentions"] = entity.Mentions.Count;
-                if (_options.IncludeLocations)
-                    json["mentionLocations"] = Array(entity.Mentions, LocationJson);
-                break;
-            case EventNode @event:
-                json["text"] = @event.Text;
-                if (_options.IncludeWords && @event.Lemma is not null)
-                    json["lemma"] = @event.Lemma;
-                json["tense"] = @event.Tense.ToString();
-                if (@event.Aspect != Aspect.Simple)
-                    json["aspect"] = @event.Aspect.ToString();
-                if (@event.IsNegated)
-                    json["negated"] = true;
-                if (@event.Modality != Modality.None)
-                    json["modality"] = @event.Modality.ToString();
-                if (@event.Certainty != Certainty.Certain)
-                    json["certainty"] = @event.Certainty.ToString();
-                if (@event.Voice != Voice.Active)
-                    json["voice"] = @event.Voice.ToString();
-                if (@event.Mood != Mood.Declarative)
-                    json["mood"] = @event.Mood.ToString();
-                break;
-            case AttributeNode attribute:
-                json["text"] = attribute.Text;
-                json["kind"] = attribute.Kind.ToString();
-                break;
-            case QuantityNode quantity:
-                json["text"] = quantity.Text;
-                if (quantity.Value is { } value)
-                    json["value"] = value;
-                break;
-            case TemporalExpressionNode temporal:
-                json["text"] = temporal.Text;
-                break;
-            case EntityReferenceNode reference:
-                json["text"] = reference.Text;
-                json["kind"] = reference.Kind.ToString();
-                json["status"] = reference.Status.ToString();
-                if (reference.ResolvedId is { } resolved)
-                    json["resolvedTo"] = aliases.GetValueOrDefault(resolved);
-                if (reference.Candidates.Count > 0)
-                    json["candidates"] = Array(reference.Candidates, id => (JsonNode?)aliases.GetValueOrDefault(id));
-                break;
-        }
-        AddLocation(json, node.Location);
-        return json;
-    }
-
-    private static string Label(AstNode node) => node switch
-    {
-        EntityNode entity => entity.Text,
-        EventNode @event => @event.Text,
-        AttributeNode attribute => attribute.Text,
-        QuantityNode quantity => quantity.Text,
-        TemporalExpressionNode temporal => temporal.Text,
-        EntityReferenceNode reference => reference.Text,
-        _ => node.GetType().Name
+            ["code"] = diagnostic.Code,
+            ["message"] = diagnostic.Message,
+            ["text"] = diagnostic.Text
+        }, diagnostic.Location))
     };
 
-    private void AddLocation(JsonObject json, Location location)
+    private JsonObject ConvertSentence(SentenceNode sentence)
     {
-        if (_options.IncludeLocations)
-            json["location"] = LocationJson(location);
+        var json = new JsonObject
+        {
+            ["text"] = sentence.Text,
+            ["understood"] = sentence.Understood,
+            ["nodes"] = Array(sentence.Nodes, ConvertNode)
+        };
+        if (_options.IncludeWords) json["tokens"] = Array(sentence.Tokens, ConvertToken);
+        return WithLocation(json, sentence.Location);
     }
 
-    private static JsonNode LocationJson(Location location) =>
-        new JsonObject { ["start"] = location.Start, ["length"] = location.Length };
+    private JsonObject ConvertNode(AstNode node)
+    {
+        var json = new JsonObject();
+        switch (node)
+        {
+            case ActionStatementNode statement:
+                json["type"] = "ActionStatement";
+                if (statement.Subject is not null) json["subject"] = ConvertNode(statement.Subject);
+                json["action"] = ConvertNode(statement.Action);
+                AddItems(json, "arguments", statement.Arguments);
+                AddItems(json, "modifiers", statement.Modifiers);
+                AddItems(json, "leadIns", statement.LeadIns);
+                AddItems(json, "adjuncts", statement.Adjuncts);
+                AddItems(json, "infinitives", statement.Infinitives);
+                AddItems(json, "subordinates", statement.Subordinates);
+                AddItems(json, "coordinations", statement.Coordinations);
+                break;
+            case EntityExpressionNode entity:
+                json["type"] = "EntityExpression";
+                json["text"] = entity.Text;
+                if (entity.Head is not null) json["head"] = entity.Head.Text;
+                if (entity.Determiners.Count > 0) json["determiners"] = Array(entity.Determiners, token => JsonValue.Create(token.Text));
+                if (entity.Descriptors.Count > 0) json["descriptors"] = Array(entity.Descriptors, token => JsonValue.Create(token.Text));
+                AddItems(json, "modifiers", entity.Modifiers);
+                AddItems(json, "conjuncts", entity.Conjuncts);
+                if (entity.Conjunction is not null) json["conjunction"] = entity.Conjunction.Text;
+                break;
+            case ActionExpressionNode action:
+                json["type"] = "ActionExpression";
+                json["text"] = action.Text;
+                if (action.Head is not null) json["head"] = action.Head.Text;
+                if (_options.IncludeWords && action.Lemma is not null) json["lemma"] = action.Lemma;
+                json["tense"] = action.Tense.ToString();
+                if (action.Aspect != Aspect.Simple) json["aspect"] = action.Aspect.ToString();
+                if (action.IsNegated) json["negated"] = true;
+                if (action.Modality != Modality.None) json["modality"] = action.Modality.ToString();
+                if (action.Certainty != Certainty.Certain) json["certainty"] = action.Certainty.ToString();
+                if (action.Voice != Voice.Active) json["voice"] = action.Voice.ToString();
+                break;
+            case ActionArgumentNode argument:
+                json["role"] = argument.Role.ToString();
+                json["value"] = ConvertNode(argument.Value);
+                break;
+            case PrepositionalModifierNode modifier:
+                json["preposition"] = modifier.Preposition.Text;
+                json["object"] = ConvertNode(modifier.Object);
+                break;
+            case AdverbialExpressionNode adverbial:
+                json["text"] = string.Concat(adverbial.Tokens.Select(token => token.Text));
+                if (adverbial.Phrase is not null) json["phrase"] = ConvertNode(adverbial.Phrase);
+                if (adverbial.Clause is not null) json["clause"] = ConvertNode(adverbial.Clause);
+                break;
+            case InfinitiveExpressionNode infinitive:
+                json["action"] = ConvertNode(infinitive.Action);
+                if (infinitive.Object is not null) json["object"] = ConvertNode(infinitive.Object);
+                AddItems(json, "modifiers", infinitive.Modifiers);
+                break;
+            case SubordinateActionNode subordinate:
+                json["marker"] = subordinate.Marker.Text;
+                json["kind"] = subordinate.Kind.ToString();
+                json["statement"] = ConvertNode(subordinate.Statement);
+                break;
+            case CoordinatedActionNode coordination:
+                json["type"] = "CoordinatedAction";
+                json["conjunction"] = coordination.Conjunction.Text;
+                if (coordination.SharesSubject) json["sharesSubject"] = true;
+                json["statement"] = ConvertNode(coordination.Statement);
+                break;
+            case FragmentExpressionNode fragment:
+                json["type"] = "Fragment";
+                json["head"] = ConvertNode(fragment.Head);
+                AddItems(json, "modifiers", fragment.Modifiers);
+                AddItems(json, "appositions", fragment.Appositions);
+                break;
+            default:
+                throw new InvalidOperationException($"Unsupported AST node: {node.GetType().Name}");
+        }
+        return WithLocation(json, node.Location);
+    }
+
+    private JsonObject ConvertToken(Token token) => WithLocation(new JsonObject
+    {
+        ["text"] = token.Text,
+        ["kind"] = token.Kind.ToString(),
+        ["words"] = Array(token.Words, word => new JsonObject
+        {
+            ["lemma"] = word.Lemma,
+            ["kind"] = word.Kind.ToString()
+        })
+    }, token.Location);
+
+    private void AddItems<T>(JsonObject json, string name, IReadOnlyList<T> items) where T : AstNode
+    {
+        if (items.Count > 0) json[name] = Array(items, item => ConvertNode(item));
+    }
+
+    private JsonObject WithLocation(JsonObject json, Location location)
+    {
+        if (_options.IncludeLocations)
+            json["location"] = new JsonObject { ["start"] = location.Start, ["length"] = location.Length };
+        return json;
+    }
 
     private static JsonArray Array<T>(IEnumerable<T> items, Func<T, JsonNode?> convert)
     {
         var array = new JsonArray();
-        foreach (var item in items)
-            array.Add(convert(item));
+        foreach (var item in items) array.Add(convert(item));
         return array;
     }
 }

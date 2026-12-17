@@ -17,15 +17,11 @@ The sentence file is copied to build/publish output alongside the application.
 Missing or malformed JSON, an empty array, and null/blank sentences produce an
 explicit error and nonzero exit code.
 
-Output shows up to three passed and three failed examples, followed by totals
-and percentages. Each JSON entry (or the entire `--input` document) counts as
-one item. It passes when the parser returns exactly one sentence with a clause;
-multiple detected sentences or no clause count as failure. Unknown-word
-diagnostics alone do not cause failure. This measures coverage, not whether
-the AST is linguistically correct. Examples show their text, tokens, recognized
-words, AST summary and diagnostics. Recognition means at least one lexical
-match, not a context-resolved part of speech. WordNet definitions and relations
-remain loaded but are not printed.
+The console shows totals and percentages. Each JSON entry (or the entire `--input`
+document) counts as one item. It passes when the parser returns exactly one
+understood sentence, including a recognized fragment; multiple sentences or an
+unsupported sentence count as failure. Unknown-word diagnostics alone do not
+cause failure. This measures coverage, not whether the AST is linguistically correct.
 
 To read a file instead and optionally write diagnostics:
 
@@ -136,32 +132,30 @@ Each token has the exact source `Text`, a `Location` (`Start`, `Length`, exclusi
 - `UnknownWord`: letter text with no lexical match; no guessed classification.
 - `Number`, `Punctuation`, `Symbol`, `Whitespace`, `Opaque`: non-word tokens.
 
-## Semantic AST (HIVE)
+## Document AST
 
-The output is a connected semantic document, not a sentence tree. The pipeline is:
+The output is a document tree containing action statements. The pipeline is:
 
 ```
-tokens -> linguistic analysis (internal grammar) -> semantic builder -> entity/reference resolution -> DocumentNode
+tokens -> linguistic analysis (internal grammar) -> document AST
 ```
 
-`Parser.Parse(tokens)` returns a `DocumentNode` with the original `Text`, all `Nodes`, all
-`Relationships`, per-sentence `Sentences` (`SentenceSource.Understood`) and `Diagnostics`. Helpers:
-`Find(id)`, `Entities`, `Events`, `RelationshipsOf(id)` and `MainEntities(count)`.
+`Parser.Parse(tokens)` returns a `DocumentNode` with original text, paragraphs, sentences and
+diagnostics. Each sentence contains its source `Tokens` and a list of parsed `Nodes`. A simple
+sentence has one `ActionStatementNode`, with a `Subject`, an `Action`, arguments and modifiers.
+For `Birds fly over the quiet lake.`, the subject is `Birds`, the action is `fly`, and a modifier
+contains `over` and the entity expression `the quiet lake`.
 
-- Nodes derive from `AstNode(Id, Location)`: entities (`PersonNode`, `OrganizationNode`, `PlaceNode`,
-  `ObjectNode`, `ConceptNode`), events (`ActionNode`, `OccurrenceNode`, with tense, aspect, negation,
-  modality, certainty, voice and mood), `AttributeNode`, `QuantityNode`, `TemporalExpressionNode` and
-  `EntityReferenceNode` (pronoun/relative/demonstrative/possessive references with a `Resolved`,
-  `Ambiguous` or `Unresolved` status and candidates).
-- `AstRelationship(Id, SourceId, TargetId, Type, Location)` is first-class. Types include `Agent`,
-  `Patient`, `Theme`, `Recipient`, `Possessor`, `Location`, `Time`, `Cause`, `Condition`, `Purpose`,
-  `Content`, `Contrast`, `Coordination`, `Before`, `After`, `Attribute`, `Identity`, `Reference`, ...
-  Event roles point from the event to the participant; `Reference` points from a reference to its entity.
-- Entity reuse and coreference live in `EntityResolver`: repeated definite mentions share one entity,
-  indefinite ones create new entities, and pronouns resolve by recency/role salience, number and
-  animacy. Close calls stay `Ambiguous` and unmatched pronouns stay `Unresolved` rather than guessing.
-- The grammar parser (`GrammarParser`, `SentenceParser`, `TokenCursor`, `SyntaxTree.cs`) is internal; its
-  records are temporary structures and are not part of the public model.
+Entity expressions contain the source tokens, head, determiners, descriptors and nested modifiers.
+They are not classified as people, places or objects, and pronouns are not resolved. Action
+expressions preserve their verb tokens and inferred tense, aspect, negation, modality and voice.
+Subordinate and coordinated actions are nested; a coordination that shares its subject marks that
+fact rather than fabricating a second occurrence. Fragments have a `FragmentExpressionNode`.
+The grammar parser (`GrammarParser`, `SentenceParser`, `TokenCursor`, `SyntaxTree.cs`) is internal.
+
+Sentence tokens include whitespace, punctuation and opaque content, even for unsupported sentences.
+Concatenating their text in document order reproduces the input exactly. AST phrase tokens can
+overlap, for example in contractions or nested modifiers; use sentence tokens for reconstruction.
 
 The internal grammar: every token appears exactly once in a sentence; even
 whitespace-only input is retained. Blank lines split paragraphs and `.`, `...`,
@@ -171,7 +165,7 @@ quoted text and other ambiguous cases are not linguistically resolved.
 navigation and lexical checks. A clause has a subject noun phrase, a verb phrase, an optional
 object and prepositional phrases. Additional complete clauses joined by `and`, `or`, or `but`
 are coordinations. Subordinate clauses nest up to 128 deep. An unsupported sentence yields an
-`unparsed-sentence` diagnostic and no semantic nodes.
+`unparsed-sentence` diagnostic and no statement nodes.
 
 The grammar recognizes noun/pronoun/number heads with determiners and adjectives,
 a verb (optionally with auxiliaries), an optional noun phrase object,
@@ -181,26 +175,23 @@ unknown words still produce an unknown-word diagnostic. The parser chooses the
 first eligible verb after a subject head and retains lexical alternatives on each
 token; this is a heuristic, not reliable disambiguation. Prepositional phrases
 are recorded at clause level without claiming whether they modify a verb or noun.
-Inverted questions, coordination within a phrase, inline Markdown formatting and other
-unsupported structures are not parsed as clauses. An unsupported sentence
-retains all its tokens, has a null `Clause` and `Fragment`, and produces an `unparsed-sentence`
+Some inverted questions and phrase coordinations are recognized; inline Markdown formatting and other
+unsupported structures may not be parsed as clauses. An unsupported sentence
+retains all its tokens, has no AST nodes, and produces an `unparsed-sentence`
 diagnostic. Non-prose-only input does not produce that diagnostic.
 
-Beyond plain clauses, the parser recognizes verbless fragments such as headings
-(`Introduction.`, `Reason for discrimination:`) in `SentenceNode.Fragment`, leading
+Beyond plain clauses, the internal grammar recognizes verbless fragments such as headings
+(`Introduction.`, `Reason for discrimination:`), leading
 adverbs and comma-terminated prepositional phrases (`Indeed,`, `In many respects,`)
 in `ClauseNode.LeadIns`, prepositional modifiers on the subject
 (`NounPhraseNode.Modifiers`), adverbs inside verb phrases (`should not be lost`) and
 bracketed citations such as `[1 - 3]`, which are skipped and stay attached to the
 preceding sentence. Trailing `:`, `;` and `,` are tolerated.
 
-`AstJson.Serialize(DocumentNode)` renders the document as JSON: `nodes` (short ids such as `n1`, a
-`type` and semantic properties), `relationships` (`type`, `source`, `target`, `description`),
-`sentences` and `diagnostics`. By default only structure is emitted; lemmas and locations are
-opt-in via `AstJsonOptions(IncludeWords, IncludeLocations)`. The console runner writes the JSON of
-every item to `results.json` (override with `--json-out <file>`) and logs only statistics (pass/fail,
-entity, event and relationship counts). It also accepts `--json-words`, `--json-locations` and `--text "<sentence>"` (parse one
-ad-hoc sentence).
+`AstJson.Serialize(DocumentNode)` renders the original text, paragraphs, sentences, nested action
+statements and diagnostics. By default it omits the token list; `--json-words` includes it with lexical
+alternatives and `--json-locations` includes locations. The console runner writes JSON to `results.json`
+(override with `--json-out <file>`) and accepts `--text "<sentence>"` for an ad-hoc sentence.
 Locations are UTF-16 offsets into the **Markdown being processed**, not the
 original HTML or LaTeX. Token text and locations reconstruct that Markdown
 exactly, including whitespace and opaque content.

@@ -1,7 +1,5 @@
 namespace HIVE;
 
-// Temporary grammatical structures. The linguistic parser builds them while it analyses a sentence; the semantic
-// builder consumes them and only the semantic AST (Ast.cs) is exposed.
 internal abstract record SyntaxNode(Location Location);
 
 internal sealed record GrammarDocument(Location Location, IReadOnlyList<GrammarParagraph> Paragraphs) : SyntaxNode(Location);

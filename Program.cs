@@ -47,7 +47,7 @@ partial class Program
             var failures = new List<DocumentFailures>();
             var passed = 0;
             var failed = 0;
-            int entities = 0, events = 0, relationships = 0, unresolved = 0;
+            var sentenceCount = 0;
             var results = new JsonArray();
 
             foreach (var document in documents)
@@ -55,16 +55,13 @@ partial class Program
                 var tokenization = markdownTokenizer.Tokenize(document.Text);
                 var tokens = tokenization.Tokens;
                 var result = parser.Parse(tokens);
-                var success = result.Sentences.Count == 1 && result.Sentences[0].Understood;
+                var sentences = result.Sentences.ToArray();
+                var success = sentences.Length == 1 && sentences[0].Understood;
                 if (success) passed++; else failed++;
-                entities += result.Entities.Count();
-                events += result.Events.Count();
-                relationships += result.Relationships.Count;
-                unresolved += result.Nodes.OfType<EntityReferenceNode>().Count(r => r.Status != ResolutionStatus.Resolved);
+                sentenceCount += sentences.Length;
                 results.Add(new JsonObject
                 {
                     ["source"] = document.Reference,
-                    ["text"] = document.Text,
                     ["passed"] = success,
                     ["document"] = new AstJson(jsonOptions).Convert(result)
                 });
@@ -80,8 +77,8 @@ partial class Program
             Console.WriteLine($"\nInput items: {documents.Length}");
             Console.WriteLine($"Passed: {passed} ({100.0 * passed / documents.Length:F1}%)");
             Console.WriteLine($"Failed: {failed} ({100.0 * failed / documents.Length:F1}%)");
-            Console.WriteLine($"Entities: {entities}, events: {events}, relationships: {relationships}, unresolved/ambiguous references: {unresolved}");
-            File.WriteAllText(jsonPath, results.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
+            Console.WriteLine($"Sentences: {sentenceCount}");
+            File.WriteAllText(jsonPath, results.ToJsonString(new JsonSerializerOptions { WriteIndented = true, MaxDepth = 1024 }), new UTF8Encoding(false));
             Console.WriteLine($"Results JSON: {Path.GetFullPath(jsonPath)}");
             if (reportPath is not null)
                 FailureReport.Write(reportPath, failures);

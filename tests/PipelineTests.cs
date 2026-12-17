@@ -231,89 +231,133 @@ public sealed class PipelineTests
         Assert.Equal("report", clause.DirectObject?.Head?.Text);
     }
 
-    private static DocumentNode Semantic(string text) => new HIVE.Parser().Parse(Tokenizer.Value.Tokenize(text));
+    private static DocumentNode ParseDocument(string text) => new HIVE.Parser().Parse(Tokenizer.Value.Tokenize(text));
 
-    private static IEnumerable<string> Relations(DocumentNode document) => document.Relationships.Select(relationship =>
-        $"{document.Find(relationship.SourceId) switch { EntityReferenceNode r => r.Text, EntityNode e => e.Text, EventNode v => v.Text, _ => "?" }}" +
-        $" {relationship.Type} " +
-        $"{document.Find(relationship.TargetId) switch { EntityReferenceNode r => r.Text, EntityNode e => e.Text, EventNode v => v.Text, AttributeNode a => a.Text, _ => "?" }}");
+    private static ActionStatementNode Action(string text) =>
+        Assert.IsType<ActionStatementNode>(Assert.Single(Assert.Single(ParseDocument(text).Sentences).Nodes));
 
     [Fact]
-    public void SemanticDocumentReusesEntitiesAndResolvesPronounsAcrossSentences()
+    public void AstBuildsOneActionWithSubjectAndPrepositionalModifier()
     {
-        var document = Semantic("John entered the room. He sat.");
-        Assert.All(document.Sentences, sentence => Assert.True(sentence.Understood));
-        var john = Assert.Single(document.Entities.OfType<PersonNode>());
-        Assert.Equal(2, john.Mentions.Count);
-        var he = Assert.Single(document.Nodes.OfType<EntityReferenceNode>());
-        Assert.Equal(ResolutionStatus.Resolved, he.Status);
-        Assert.Equal(john.Id, he.ResolvedId);
-        var relations = Relations(document).ToArray();
-        Assert.Contains("entered Agent John", relations);
-        Assert.Contains("sat Agent John", relations);
-        Assert.Contains("entered Patient room", relations);
-        Assert.Same(john, document.MainEntities(1)[0]);
+        var action = Action("Birds fly over the quiet lake.");
+        Assert.Equal("Birds", action.Subject?.Text);
+        Assert.Equal("fly", action.Action.Text);
+        Assert.Equal("fly", action.Action.Head?.Text);
+        var modifier = Assert.Single(action.Modifiers);
+        Assert.Equal("over", modifier.Preposition.Text);
+        Assert.Equal("the quiet lake", modifier.Object.Text);
+        Assert.Equal("lake", modifier.Object.Head?.Text);
+        Assert.Equal("the", Assert.Single(modifier.Object.Determiners).Text);
+        Assert.Equal("quiet", Assert.Single(modifier.Object.Descriptors).Text);
     }
 
     [Fact]
-    public void SemanticDocumentKeepsUnresolvedReferencesInsteadOfGuessing()
+    public void AstPreservesArgumentRolesAndUnclassifiedPronouns()
     {
-        var document = Semantic("He sat.");
-        var reference = Assert.Single(document.Nodes.OfType<EntityReferenceNode>());
-        Assert.Equal(ResolutionStatus.Unresolved, reference.Status);
-        Assert.Null(reference.ResolvedId);
-        Assert.Contains("sat Agent He", Relations(document));
+        var action = Action("The employee gave the manager a report.");
+        Assert.Equal("The employee", action.Subject?.Text);
+        Assert.Collection(action.Arguments,
+            argument => { Assert.Equal(ArgumentRole.IndirectObject, argument.Role); Assert.Equal("the manager", argument.Value.Text); },
+            argument => { Assert.Equal(ArgumentRole.DirectObject, argument.Role); Assert.Equal("a report", argument.Value.Text); });
+        Assert.Equal("He", Action("He sat.").Subject?.Text);
     }
 
     [Fact]
-    public void SemanticEventsCarryTenseNegationModalityAndVoice()
+    public void AstKeepsActionProperties()
     {
-        var negated = Assert.Single(Semantic("John might not enter the room.").Events);
+        var negated = Action("John might not enter the room.").Action;
         Assert.True(negated.IsNegated);
         Assert.Equal(Modality.Possibility, negated.Modality);
         Assert.Equal(Certainty.Possible, negated.Certainty);
-
-        var future = Assert.Single(Semantic("John will enter the room.").Events);
-        Assert.Equal(Tense.Future, future.Tense);
-
-        var passive = Semantic("The car was bought by John.");
-        var bought = Assert.Single(passive.Events);
-        Assert.Equal(Voice.Passive, bought.Voice);
-        Assert.Contains("was bought Patient car", Relations(passive));
-        Assert.Contains("was bought Agent John", Relations(passive));
+        Assert.Equal(Tense.Future, Action("John will enter the room.").Action.Tense);
+        Assert.Equal(Voice.Passive, Action("The car was bought by John.").Action.Voice);
     }
 
     [Fact]
-    public void SemanticDocumentLinksEventsByConditionAndCoordination()
+    public void AstNestsSubordinateAndCoordinatedActions()
     {
-        var because = Semantic("John left because the car broke.");
-        Assert.Contains("left Cause broke", Relations(because));
+        var because = Action("John left because the car broke.");
+        var subordinate = Assert.Single(because.Subordinates);
+        Assert.Equal("because", subordinate.Marker.Text);
+        Assert.Equal("broke", subordinate.Statement.Action.Text);
+        Assert.Equal("the car", subordinate.Statement.Subject?.Text);
 
-        var coordinated = Semantic("John smiled and waved.");
-        Assert.Contains("smiled Coordination waved", Relations(coordinated));
-        Assert.Contains("waved Agent John", Relations(coordinated));
+        var coordinated = Action("John smiled and waved.");
+        var next = Assert.Single(coordinated.Coordinations);
+        Assert.True(next.SharesSubject);
+        Assert.Null(next.Statement.Subject);
+        Assert.Equal("waved", next.Statement.Action.Text);
     }
 
     [Fact]
-    public void SemanticDocumentOmitsUnparsedSentencesButReportsThem()
+    public void AstJsonSerializesNestedActionInsteadOfFlatGraph()
     {
-        var document = Semantic("She reads in.");
-        Assert.False(Assert.Single(document.Sentences).Understood);
-        Assert.Empty(document.Nodes);
+        using var json = JsonDocument.Parse(AstJson.Serialize(ParseDocument("Birds fly over the quiet lake.")));
+        var sentence = json.RootElement.GetProperty("paragraphs")[0].GetProperty("sentences")[0];
+        var action = Assert.Single(sentence.GetProperty("nodes").EnumerateArray());
+        Assert.Equal("ActionStatement", action.GetProperty("type").GetString());
+        Assert.Equal("Birds", action.GetProperty("subject").GetProperty("text").GetString());
+        Assert.Equal("fly", action.GetProperty("action").GetProperty("text").GetString());
+        var modifier = Assert.Single(action.GetProperty("modifiers").EnumerateArray());
+        Assert.Equal("over", modifier.GetProperty("preposition").GetString());
+        Assert.Equal("the quiet lake", modifier.GetProperty("object").GetProperty("text").GetString());
+        Assert.Equal("quiet", modifier.GetProperty("object").GetProperty("descriptors")[0].GetString());
+        Assert.False(action.TryGetProperty("connections", out _));
+        Assert.False(sentence.TryGetProperty("tokens", out _));
+    }
+
+    [Fact]
+    public void AstPreservesTokensAcrossParagraphsAndUnsupportedSentences()
+    {
+        const string text = "  John entered the room. He sat.\r\n\r\nShe reads in.\t";
+        var document = ParseDocument(text);
+        Assert.Equal(2, document.Paragraphs.Count);
+        var sentences = document.Sentences.ToArray();
+        Assert.Equal(3, sentences.Length);
+        Assert.False(sentences[2].Understood);
+        Assert.Empty(sentences[2].Nodes);
         Assert.Contains(document.Diagnostics, diagnostic => diagnostic.Code == "unparsed-sentence");
+        Assert.Equal(text, string.Concat(sentences.SelectMany(sentence => sentence.Tokens).Select(token => token.Text)));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" \t\r\n")]
+    [InlineData("# Notes\n\n`not prose` and $x + y$.\n")]
+    public void AstPreservesMarkdownAndEmptyInput(string text)
+    {
+        var tokens = new MarkdownTokenizer(Tokenizer.Value).Tokenize(text).Tokens;
+        var document = new HIVE.Parser().Parse(tokens);
+        var retained = document.Sentences.SelectMany(sentence => sentence.Tokens).ToArray();
+        Assert.Equal(text, string.Concat(retained.Select(token => token.Text)));
+        Assert.Equal(tokens, retained);
+        if (text.Contains("`not prose`"))
+            Assert.Contains(retained, token => token.Kind == TokenKind.Opaque && token.Text == "`not prose`");
     }
 
     [Fact]
-    public void AstJsonSerializesSemanticNodesAndRelationships()
+    public void AstJsonIncludesOptionalLocationsAndLexicalAlternatives()
     {
-        using var json = JsonDocument.Parse(AstJson.Serialize(Semantic("John entered the room. He sat.")));
-        var nodes = json.RootElement.GetProperty("nodes");
-        Assert.Equal("Person", nodes[0].GetProperty("type").GetString());
-        Assert.Contains(nodes.EnumerateArray(), node => node.GetProperty("type").GetString() == "EntityReference" &&
-                                                        node.GetProperty("resolvedTo").GetString() == "n1");
-        Assert.Contains(json.RootElement.GetProperty("relationships").EnumerateArray(),
-            relationship => relationship.GetProperty("type").GetString() == "Agent");
-        Assert.False(nodes[0].TryGetProperty("location", out _));
+        using var json = JsonDocument.Parse(AstJson.Serialize(ParseDocument("John sat."),
+            new AstJsonOptions(IncludeLocations: true, IncludeWords: true)));
+        var sentence = json.RootElement.GetProperty("paragraphs")[0].GetProperty("sentences")[0];
+        Assert.Equal(0, sentence.GetProperty("location").GetProperty("start").GetInt32());
+        var token = Assert.Single(sentence.GetProperty("tokens").EnumerateArray(), item =>
+            item.GetProperty("text").GetString() == "sat");
+        Assert.True(token.GetProperty("words").GetArrayLength() > 0);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AstJsonSerializesDeeplyNestedStatements(bool indented)
+    {
+        var text = string.Concat(Enumerable.Repeat("She reads because ", 25)) + "she reads.";
+        var document = ParseDocument(text);
+        Assert.True(Assert.Single(document.Sentences).Understood);
+        using var json = JsonDocument.Parse(AstJson.Serialize(document, indented: indented),
+            new JsonDocumentOptions { MaxDepth = 1024 });
+        Assert.Equal(text, json.RootElement.GetProperty("text").GetString());
     }
 
     [Fact]

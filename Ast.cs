@@ -1,81 +1,47 @@
 namespace HIVE;
 
-// The semantic AST: what a text expresses (entities, events, attributes and the relationships between them),
-// not the grammatical structure used to express it. Every node and relationship keeps its source location.
-public abstract record AstNode(Guid Id, Location Location);
+public abstract record AstNode(Location Location);
 
-public enum Number
+public enum Tense { Present, Past, Future }
+public enum Aspect { Simple, Progressive, Perfect }
+public enum Modality { None, Ability, Possibility, Necessity, Obligation, Hypothetical }
+public enum Certainty { Certain, Probable, Possible }
+public enum Voice { Active, Passive }
+
+public enum ArgumentRole { DirectObject, IndirectObject, SubjectComplement, ObjectComplement }
+public enum SubordinateKind { Content, Relative, Adverbial, Interrogative }
+
+public sealed record DocumentNode(
+    string Text, IReadOnlyList<ParagraphNode> Paragraphs, IReadOnlyList<ParseDiagnostic> Diagnostics)
+    : AstNode(new Location(0, Text.Length))
 {
-    Unknown,
-    Singular,
-    Plural
+    public IEnumerable<SentenceNode> Sentences => Paragraphs.SelectMany(paragraph => paragraph.Sentences);
 }
 
-public abstract record EntityNode(Guid Id, Location Location, string Text) : AstNode(Id, Location)
+public sealed record ParagraphNode(Location Location, IReadOnlyList<SentenceNode> Sentences) : AstNode(Location);
+
+public sealed record SentenceNode(
+    Location Location, IReadOnlyList<Token> Tokens, IReadOnlyList<AstNode> Nodes, bool Understood)
+    : AstNode(Location)
 {
-    public string? Lemma { get; init; }
-    public Number Number { get; init; }
-    // Every place in the text where this entity is mentioned, including pronoun references resolved to it.
-    public IReadOnlyList<Location> Mentions { get; init; } = [];
+    public string Text => string.Concat(Tokens.Select(token => token.Text));
 }
 
-public sealed record PersonNode(Guid Id, Location Location, string Text) : EntityNode(Id, Location, Text);
-
-public sealed record OrganizationNode(Guid Id, Location Location, string Text) : EntityNode(Id, Location, Text);
-
-public sealed record PlaceNode(Guid Id, Location Location, string Text) : EntityNode(Id, Location, Text);
-
-public sealed record ObjectNode(Guid Id, Location Location, string Text) : EntityNode(Id, Location, Text);
-
-public sealed record ConceptNode(Guid Id, Location Location, string Text) : EntityNode(Id, Location, Text);
-
-public enum Tense
+public sealed record EntityExpressionNode(Location Location, IReadOnlyList<Token> Tokens, Token? Head)
+    : AstNode(Location)
 {
-    Present,
-    Past,
-    Future
+    public string Text => string.Concat(Tokens.Select(token => token.Text));
+    public IReadOnlyList<Token> Determiners { get; init; } = [];
+    public IReadOnlyList<Token> Descriptors { get; init; } = [];
+    public IReadOnlyList<PrepositionalModifierNode> Modifiers { get; init; } = [];
+    public IReadOnlyList<EntityExpressionNode> Conjuncts { get; init; } = [];
+    public Token? Conjunction { get; init; }
 }
 
-public enum Aspect
+public sealed record ActionExpressionNode(Location Location, IReadOnlyList<Token> Tokens, Token? Head)
+    : AstNode(Location)
 {
-    Simple,
-    Progressive,
-    Perfect
-}
-
-public enum Modality
-{
-    None,
-    Ability,
-    Possibility,
-    Necessity,
-    Obligation,
-    Hypothetical
-}
-
-public enum Certainty
-{
-    Certain,
-    Probable,
-    Possible
-}
-
-public enum Voice
-{
-    Active,
-    Passive
-}
-
-public enum Mood
-{
-    Declarative,
-    Imperative,
-    Interrogative
-}
-
-// Verb meaning is a lemma plus classification and properties rather than one class per English verb.
-public abstract record EventNode(Guid Id, Location Location, string Text) : AstNode(Id, Location)
-{
+    public string Text => string.Concat(Tokens.Select(token => token.Text));
     public string? Lemma { get; init; }
     public Tense Tense { get; init; }
     public Aspect Aspect { get; init; }
@@ -83,113 +49,31 @@ public abstract record EventNode(Guid Id, Location Location, string Text) : AstN
     public Modality Modality { get; init; }
     public Certainty Certainty { get; init; }
     public Voice Voice { get; init; }
-    public Mood Mood { get; init; }
 }
 
-// A dynamic happening: "entered", "bought", "to leave".
-public sealed record ActionNode(Guid Id, Location Location, string Text) : EventNode(Id, Location, Text);
-
-// A state or condition: "was", "seems", "remained".
-public sealed record OccurrenceNode(Guid Id, Location Location, string Text) : EventNode(Id, Location, Text);
-
-public enum AttributeKind
+public sealed record ActionStatementNode(
+    Location Location, EntityExpressionNode? Subject, ActionExpressionNode Action) : AstNode(Location)
 {
-    Property,
-    Manner,
-    Degree
+    public IReadOnlyList<ActionArgumentNode> Arguments { get; init; } = [];
+    public IReadOnlyList<PrepositionalModifierNode> Modifiers { get; init; } = [];
+    public IReadOnlyList<AdverbialExpressionNode> LeadIns { get; init; } = [];
+    public IReadOnlyList<AdverbialExpressionNode> Adjuncts { get; init; } = [];
+    public IReadOnlyList<InfinitiveExpressionNode> Infinitives { get; init; } = [];
+    public IReadOnlyList<SubordinateActionNode> Subordinates { get; init; } = [];
+    public IReadOnlyList<CoordinatedActionNode> Coordinations { get; init; } = [];
 }
 
-public sealed record AttributeNode(Guid Id, Location Location, string Text, AttributeKind Kind) : AstNode(Id, Location);
-
-public sealed record QuantityNode(Guid Id, Location Location, string Text, double? Value) : AstNode(Id, Location);
-
-public sealed record TemporalExpressionNode(Guid Id, Location Location, string Text) : AstNode(Id, Location);
-
-public enum ReferenceKind
-{
-    Pronoun,
-    Relative,
-    Demonstrative,
-    Possessive
-}
-
-public enum ResolutionStatus
-{
-    Resolved,
-    // Several candidates were equally plausible; they are listed instead of guessing one.
-    Ambiguous,
-    Unresolved
-}
-
-public sealed record EntityReferenceNode(
-    Guid Id, Location Location, string Text, ReferenceKind Kind, ResolutionStatus Status, Guid? ResolvedId)
-    : AstNode(Id, Location)
-{
-    public IReadOnlyList<Guid> Candidates { get; init; } = [];
-}
-
-// Event-centred roles point from the event to the participant; Reference points from the reference to its entity.
-public enum RelationshipType
-{
-    Agent,
-    Patient,
-    Theme,
-    Recipient,
-    Beneficiary,
-    Instrument,
-    Possessor,
-    Location,
-    Source,
-    Time,
-    Cause,
-    Condition,
-    Purpose,
-    Content,
-    Topic,
-    Contrast,
-    Coordination,
-    Before,
-    After,
-    Attribute,
-    Manner,
-    Quantity,
-    PartOf,
-    Identity,
-    Apposition,
-    Modifier,
-    Reference
-}
-
-public sealed record AstRelationship(Guid Id, Guid SourceId, Guid TargetId, RelationshipType Type, Location Location);
-
-public sealed record SentenceSource(Location Location, bool Understood);
+public sealed record ActionArgumentNode(Location Location, ArgumentRole Role, EntityExpressionNode Value) : AstNode(Location);
+public sealed record PrepositionalModifierNode(Location Location, Token Preposition, EntityExpressionNode Object) : AstNode(Location);
+public sealed record AdverbialExpressionNode(Location Location, IReadOnlyList<Token> Tokens,
+    PrepositionalModifierNode? Phrase, SubordinateActionNode? Clause) : AstNode(Location);
+public sealed record InfinitiveExpressionNode(Location Location, ActionExpressionNode Action, EntityExpressionNode? Object,
+    IReadOnlyList<PrepositionalModifierNode> Modifiers) : AstNode(Location);
+public sealed record SubordinateActionNode(Location Location, Token Marker, SubordinateKind Kind, ActionStatementNode Statement)
+    : AstNode(Location);
+public sealed record CoordinatedActionNode(Location Location, Token Conjunction, ActionStatementNode Statement, bool SharesSubject)
+    : AstNode(Location);
+public sealed record FragmentExpressionNode(Location Location, EntityExpressionNode Head,
+    IReadOnlyList<PrepositionalModifierNode> Modifiers, IReadOnlyList<EntityExpressionNode> Appositions) : AstNode(Location);
 
 public sealed record ParseDiagnostic(string Code, string Message, string Text, Location Location);
-
-// The central semantic container: the original text, every node, every relationship and the diagnostics.
-public sealed record DocumentNode(
-    string Text,
-    IReadOnlyList<AstNode> Nodes,
-    IReadOnlyList<AstRelationship> Relationships,
-    IReadOnlyList<SentenceSource> Sentences,
-    IReadOnlyList<ParseDiagnostic> Diagnostics)
-{
-    private readonly Lazy<IReadOnlyDictionary<Guid, AstNode>> _index =
-        new(() => Nodes.ToDictionary(node => node.Id));
-
-    public AstNode? Find(Guid id) => _index.Value.GetValueOrDefault(id);
-
-    public IEnumerable<EntityNode> Entities => Nodes.OfType<EntityNode>();
-
-    public IEnumerable<EventNode> Events => Nodes.OfType<EventNode>();
-
-    public IEnumerable<AstRelationship> RelationshipsOf(Guid id) =>
-        Relationships.Where(relationship => relationship.SourceId == id || relationship.TargetId == id);
-
-    // The most connected entities: where the text spends its attention.
-    public IReadOnlyList<EntityNode> MainEntities(int count = 5) =>
-        Entities.OrderByDescending(entity => entity.Mentions.Count + RelationshipsOf(entity.Id).Count())
-            .ThenBy(entity => entity.Location.Start)
-            .Take(count)
-            .ToArray();
-}
