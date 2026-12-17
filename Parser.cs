@@ -7,7 +7,115 @@ public sealed class Parser
         var grammar = new GrammarParser().Parse(tokens);
         var paragraphs = grammar.Document.Paragraphs.Select(paragraph => new ParagraphNode(paragraph.Location,
             paragraph.Sentences.Select(BuildSentence).ToArray())).ToArray();
-        return new DocumentNode(string.Concat(tokens.Select(token => token.Text)), paragraphs, grammar.Diagnostics);
+        return new DocumentNode(string.Concat(tokens.Select(token => token.Text)), paragraphs, grammar.Diagnostics)
+        {
+            Contents = paragraphs,
+            Tokens = tokens
+        };
+    }
+
+    public DocumentNode Parse(MarkdownTokenizationResult tokenization)
+    {
+        ArgumentNullException.ThrowIfNull(tokenization);
+        var tokens = tokenization.Tokens;
+        var text = string.Concat(tokens.Select(token => token.Text));
+        var position = 0;
+        foreach (var token in tokens)
+        {
+            if (string.IsNullOrEmpty(token.Text) || token.Location.Start != position || token.Location.Length != token.Text.Length)
+                throw new ArgumentException("Tokens must cover the text contiguously in order.", nameof(tokenization));
+            position = token.Location.End;
+        }
+
+        var paragraphs = new List<ParagraphNode>();
+        var diagnostics = new List<ParseDiagnostic>();
+        var inlines = tokenization.Inlines.Select(inline => new InlineNode(inline.Location, inline.Kind, inline.Label, inline.Destination)).ToArray();
+        var root = new List<object>();
+        var sections = new Stack<SectionBuilder>();
+        var tokenIndex = 0;
+
+        List<object> Current() => sections.Count == 0 ? root : sections.Peek().Contents;
+
+        void AddProse(int start, int end)
+        {
+            if (end <= start || string.IsNullOrWhiteSpace(text[start..end]))
+                return;
+            while (tokenIndex < tokens.Count && tokens[tokenIndex].Location.End <= start)
+                tokenIndex++;
+            var slice = new List<Token>();
+            for (var index = tokenIndex; index < tokens.Count && tokens[index].Location.Start < end; index++)
+            {
+                var token = tokens[index];
+                var first = Math.Max(start, token.Location.Start);
+                var last = Math.Min(end, token.Location.End);
+                slice.Add(first == token.Location.Start && last == token.Location.End ? token :
+                    new Token(text[first..last], token.Kind, new Location(first, last - first)));
+            }
+            var grammar = new GrammarParser().Parse(slice, start);
+            diagnostics.AddRange(grammar.Diagnostics);
+            foreach (var paragraph in grammar.Document.Paragraphs)
+            {
+                if (paragraph.Sentences.SelectMany(sentence => sentence.Tokens).All(token => token.Kind == TokenKind.Whitespace))
+                    continue;
+                var node = new ParagraphNode(paragraph.Location, paragraph.Sentences.Select(sentence => BuildSentence(sentence) with
+                {
+                    Inlines = inlines.Where(inline => inline.Location.Start >= sentence.Location.Start &&
+                        inline.Location.Start < sentence.Location.End).ToArray()
+                }).ToArray());
+                paragraphs.Add(node);
+                Current().Add(node);
+            }
+        }
+
+        position = 0;
+        foreach (var block in tokenization.Blocks.OrderBy(block => block.Location.Start))
+        {
+            if (block.Location.Start < position || block.Location.End > text.Length)
+                throw new ArgumentException("Markdown blocks must be ordered, non-overlapping source ranges.", nameof(tokenization));
+            AddProse(position, block.Location.Start);
+            if (block.Kind == MarkdownBlockKind.Heading && block.Level is { } level)
+            {
+                while (sections.Count > 0 && sections.Peek().Heading.Level >= level)
+                    sections.Pop().End = block.Location.Start;
+                var section = new SectionBuilder(new HeadingNode(block.Location, level, block.Title ?? ""));
+                Current().Add(section);
+                sections.Push(section);
+            }
+            else
+            {
+                var blockText = text[block.Location.Start..block.Location.End];
+                Current().Add(block.Kind switch
+                {
+                    MarkdownBlockKind.Code => (AstNode)new CodeBlockNode(block.Location, blockText, block.Detail),
+                    MarkdownBlockKind.Math => new MathBlockNode(block.Location, blockText),
+                    MarkdownBlockKind.Table => new TableBlockNode(block.Location, blockText),
+                    MarkdownBlockKind.Image => new ImageBlockNode(block.Location, blockText, block.Title, block.Detail),
+                    _ => new OtherBlockNode(block.Location, blockText, block.Kind, block.Detail)
+                });
+            }
+            position = block.Location.End;
+        }
+        AddProse(position, text.Length);
+        while (sections.Count > 0)
+            sections.Pop().End = text.Length;
+        return new DocumentNode(text, paragraphs, diagnostics)
+        {
+            Contents = root.Select(Freeze).ToArray(),
+            Tokens = tokens,
+            Inlines = inlines
+        };
+    }
+
+    private static AstNode Freeze(object item) => item is SectionBuilder section
+        ? new SectionNode(new Location(section.Heading.Location.Start, section.End - section.Heading.Location.Start),
+            section.Heading, section.Contents.Select(Freeze).ToArray())
+        : (AstNode)item;
+
+    private sealed class SectionBuilder(HeadingNode heading)
+    {
+        public HeadingNode Heading { get; } = heading;
+        public int End { get; set; }
+        public List<object> Contents { get; } = [];
     }
 
     private static SentenceNode BuildSentence(GrammarSentence sentence)
@@ -21,7 +129,18 @@ public sealed class Parser
         else if (sentence.Fragment is { } fragment)
             nodes.Add(new FragmentExpressionNode(fragment.Location, BuildEntity(fragment.Head),
                 fragment.Modifiers.Select(BuildModifier).ToArray(), fragment.Appositions.Select(BuildEntity).ToArray()));
-        return new SentenceNode(sentence.Location, sentence.Tokens, nodes, nodes.Count > 0);
+        var understood = nodes.Count > 0;
+        if (!understood && sentence.PartialClause is { } partial && sentence.UnparsedLocation is { } remainder)
+        {
+            nodes.Add(BuildStatement(partial));
+            nodes.Add(new UnparsedTextNode(remainder));
+        }
+        else if (!understood && sentence.Tokens.Any(token => token.Kind != TokenKind.Whitespace))
+            nodes.Add(new UnparsedTextNode(sentence.Location));
+        return new SentenceNode(sentence.Location, sentence.Tokens, nodes, understood)
+        {
+            Literals = LiteralParser.Parse(sentence.Tokens)
+        };
     }
 
     private static ActionStatementNode BuildStatement(ClauseNode clause, bool sharesSubject = false)

@@ -16,15 +16,41 @@ public sealed record DocumentNode(
     : AstNode(new Location(0, Text.Length))
 {
     public IEnumerable<SentenceNode> Sentences => Paragraphs.SelectMany(paragraph => paragraph.Sentences);
+    public IReadOnlyList<AstNode> Contents { get; init; } = [];
+    public IReadOnlyList<Token> Tokens { get; init; } = [];
+    public IReadOnlyList<InlineNode> Inlines { get; init; } = [];
 }
 
 public sealed record ParagraphNode(Location Location, IReadOnlyList<SentenceNode> Sentences) : AstNode(Location);
+
+public sealed record HeadingNode(Location Location, int Level, string Text) : AstNode(Location);
+public sealed record SectionNode(Location Location, HeadingNode Heading, IReadOnlyList<AstNode> Contents) : AstNode(Location);
+public sealed record CodeBlockNode(Location Location, string Text, string? Info) : AstNode(Location);
+public sealed record MathBlockNode(Location Location, string Text) : AstNode(Location);
+public sealed record TableBlockNode(Location Location, string Text) : AstNode(Location);
+public sealed record ImageBlockNode(Location Location, string Text, string? Alt, string? Destination) : AstNode(Location);
+public sealed record OtherBlockNode(Location Location, string Text, MarkdownBlockKind Kind, string? Detail) : AstNode(Location);
+public sealed record InlineNode(Location Location, MarkdownInlineKind Kind, string? Label, string? Destination) : AstNode(Location);
+
+public sealed record UnparsedTextNode(Location Location) : AstNode(Location);
+
+public abstract record LiteralNode(Location Location, string Text) : AstNode(Location);
+public sealed record NumberLiteralNode(Location Location, string Text, decimal Value) : LiteralNode(Location, Text);
+public sealed record DateLiteralNode(Location Location, string Text, IReadOnlyList<DateOnly> Candidates) : LiteralNode(Location, Text)
+{
+    public DateOnly? Value => Candidates.Count == 1 ? Candidates[0] : null;
+}
+public enum TemperatureUnit { Celsius, Fahrenheit, Kelvin }
+public sealed record TemperatureLiteralNode(Location Location, string Text, decimal Value, TemperatureUnit Unit)
+    : LiteralNode(Location, Text);
 
 public sealed record SentenceNode(
     Location Location, IReadOnlyList<Token> Tokens, IReadOnlyList<AstNode> Nodes, bool Understood)
     : AstNode(Location)
 {
     public string Text => string.Concat(Tokens.Select(token => token.Text));
+    public IReadOnlyList<LiteralNode> Literals { get; init; } = [];
+    public IReadOnlyList<InlineNode> Inlines { get; init; } = [];
 }
 
 public sealed record EntityExpressionNode(Location Location, IReadOnlyList<Token> Tokens, Token? Head)

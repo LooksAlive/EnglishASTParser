@@ -11,6 +11,8 @@ internal sealed record GrammarSentence(Location Location, IReadOnlyList<Token> T
     public ClauseNode? Clause { get; init; }
     public IReadOnlyList<CoordinatedClauseNode> Coordinations { get; init; } = [];
     public FragmentNode? Fragment { get; init; }
+    public ClauseNode? PartialClause { get; init; }
+    public Location? UnparsedLocation { get; init; }
 }
 
 // A verbless sentence such as a heading ("Introduction.") or a title ("Reason for discrimination.").

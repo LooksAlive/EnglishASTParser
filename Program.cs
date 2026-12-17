@@ -53,8 +53,7 @@ partial class Program
             foreach (var document in documents)
             {
                 var tokenization = markdownTokenizer.Tokenize(document.Text);
-                var tokens = tokenization.Tokens;
-                var result = parser.Parse(tokens);
+                var result = parser.Parse(tokenization);
                 var sentences = result.Sentences.ToArray();
                 var success = sentences.Length == 1 && sentences[0].Understood;
                 if (success) passed++; else failed++;

@@ -17,10 +17,7 @@ public sealed class AstJson(AstJsonOptions? options = null)
     public JsonObject Convert(DocumentNode document) => new()
     {
         ["text"] = document.Text,
-        ["paragraphs"] = Array(document.Paragraphs, paragraph => WithLocation(new JsonObject
-        {
-            ["sentences"] = Array(paragraph.Sentences, ConvertSentence)
-        }, paragraph.Location)),
+        ["contents"] = Array(document.Contents, ConvertNode),
         ["diagnostics"] = Array(document.Diagnostics, diagnostic => WithLocation(new JsonObject
         {
             ["code"] = diagnostic.Code,
@@ -38,6 +35,8 @@ public sealed class AstJson(AstJsonOptions? options = null)
             ["nodes"] = Array(sentence.Nodes, ConvertNode)
         };
         if (_options.IncludeWords) json["tokens"] = Array(sentence.Tokens, ConvertToken);
+        AddItems(json, "literals", sentence.Literals);
+        AddItems(json, "inlines", sentence.Inlines);
         return WithLocation(json, sentence.Location);
     }
 
@@ -46,6 +45,72 @@ public sealed class AstJson(AstJsonOptions? options = null)
         var json = new JsonObject();
         switch (node)
         {
+            case InlineNode inline:
+                json["type"] = "Inline";
+                json["kind"] = inline.Kind.ToString();
+                if (inline.Label is not null) json["label"] = inline.Label;
+                if (inline.Destination is not null) json["destination"] = inline.Destination;
+                json["location"] = new JsonObject { ["start"] = inline.Location.Start, ["length"] = inline.Location.Length };
+                break;
+            case NumberLiteralNode number:
+                json["type"] = "NumberLiteral";
+                json["text"] = number.Text;
+                json["value"] = number.Value;
+                break;
+            case DateLiteralNode date:
+                json["type"] = "DateLiteral";
+                json["text"] = date.Text;
+                json["candidates"] = Array(date.Candidates, candidate => JsonValue.Create(candidate.ToString("yyyy-MM-dd")));
+                break;
+            case TemperatureLiteralNode temperature:
+                json["type"] = "TemperatureLiteral";
+                json["text"] = temperature.Text;
+                json["value"] = temperature.Value;
+                json["unit"] = temperature.Unit.ToString();
+                break;
+            case SectionNode section:
+                json["type"] = "Section";
+                json["heading"] = ConvertNode(section.Heading);
+                json["contents"] = Array(section.Contents, ConvertNode);
+                break;
+            case HeadingNode heading:
+                json["type"] = "Heading";
+                json["level"] = heading.Level;
+                json["text"] = heading.Text;
+                break;
+            case ParagraphNode paragraph:
+                json["type"] = "Paragraph";
+                json["sentences"] = Array(paragraph.Sentences, ConvertSentence);
+                break;
+            case CodeBlockNode code:
+                json["type"] = "CodeBlock";
+                json["text"] = code.Text;
+                if (!string.IsNullOrEmpty(code.Info)) json["info"] = code.Info;
+                break;
+            case MathBlockNode math:
+                json["type"] = "MathBlock";
+                json["text"] = math.Text;
+                break;
+            case TableBlockNode table:
+                json["type"] = "TableBlock";
+                json["text"] = table.Text;
+                break;
+            case ImageBlockNode image:
+                json["type"] = "ImageBlock";
+                json["text"] = image.Text;
+                if (image.Alt is not null) json["alt"] = image.Alt;
+                if (image.Destination is not null) json["destination"] = image.Destination;
+                break;
+            case OtherBlockNode block:
+                json["type"] = "Block";
+                json["text"] = block.Text;
+                json["kind"] = block.Kind.ToString();
+                if (block.Detail is not null) json["detail"] = block.Detail;
+                break;
+            case UnparsedTextNode:
+                json["type"] = "UnparsedText";
+                json["location"] = new JsonObject { ["start"] = node.Location.Start, ["length"] = node.Location.Length };
+                break;
             case ActionStatementNode statement:
                 json["type"] = "ActionStatement";
                 if (statement.Subject is not null) json["subject"] = ConvertNode(statement.Subject);

@@ -34,6 +34,15 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
         return ParseFragment();
     }
 
+    public (ClauseNode Clause, Location Remainder)? ParsePrefix()
+    {
+        var clause = ParseClause();
+        if (clause is null || _tooDeep || _cursor.Current is null || TokenCursor.IsClosingPunctuation(_cursor.Current))
+            return null;
+        var end = tokens[^1].Location.End;
+        return (clause, new Location(clause.Location.End, end - clause.Location.End));
+    }
+
     private SentenceParse? ParseClauseSentence()
     {
         var clause = ParseClause();

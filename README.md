@@ -121,9 +121,8 @@ For documents, `MarkdownTokenizer` uses OfficeIMO's Markdown parser to keep
 code, math, front matter, raw HTML and link/image destinations as opaque tokens.
 Pandoc-style `[@key]` citations are also opaque. These tokens remain in the
 stream but their contents are not matched as English words. Other Markdown
-syntax remains in the stream as ordinary tokens. Markdown's structural meaning
-is not yet represented in the AST; the current parser still uses its simple
-paragraph and sentence heuristics.
+syntax remains in the stream as ordinary tokens. The tokenization result also
+contains source-backed Markdown block and inline spans.
 
 Each token has the exact source `Text`, a `Location` (`Start`, `Length`, exclusive
 `End`, in UTF-16 indices), a `Kind` and its possible `Words`:
@@ -137,11 +136,19 @@ Each token has the exact source `Text`, a `Location` (`Start`, `Length`, exclusi
 The output is a document tree containing action statements. The pipeline is:
 
 ```
-tokens -> linguistic analysis (internal grammar) -> document AST
+Markdown -> MarkdownTokenizer -> Parser -> document AST
 ```
 
-`Parser.Parse(tokens)` returns a `DocumentNode` with original text, paragraphs, sentences and
-diagnostics. Each sentence contains its source `Tokens` and a list of parsed `Nodes`. A simple
+Use the complete tokenization result to preserve Markdown structure:
+
+```csharp
+var tokenization = new MarkdownTokenizer(tokenizer).Tokenize(markdown);
+DocumentNode document = new Parser().Parse(tokenization);
+```
+
+`Parser.Parse(tokens)` is also available for plain token streams, but cannot recover Markdown block
+metadata. `DocumentNode.Contents` holds ordered paragraphs, sections and blocks; `Paragraphs` and
+`Sentences` are flattened views. Each sentence contains its source `Tokens` and a list of parsed `Nodes`. A simple
 sentence has one `ActionStatementNode`, with a `Subject`, an `Action`, arguments and modifiers.
 For `Birds fly over the quiet lake.`, the subject is `Birds`, the action is `fly`, and a modifier
 contains `over` and the entity expression `the quiet lake`.
@@ -153,9 +160,66 @@ Subordinate and coordinated actions are nested; a coordination that shares its s
 fact rather than fabricating a second occurrence. Fragments have a `FragmentExpressionNode`.
 The grammar parser (`GrammarParser`, `SentenceParser`, `TokenCursor`, `SyntaxTree.cs`) is internal.
 
-Sentence tokens include whitespace, punctuation and opaque content, even for unsupported sentences.
-Concatenating their text in document order reproduces the input exactly. AST phrase tokens can
-overlap, for example in contractions or nested modifiers; use sentence tokens for reconstruction.
+`DocumentNode.Text` and `DocumentNode.Tokens` retain the entire input exactly, including headings,
+block syntax, separators, whitespace and unsupported content. Sentence tokens cover the prose
+assigned to each sentence; they do not include document blocks or heading text. AST phrase tokens
+can overlap, for example in contractions or nested modifiers; use document tokens for reconstruction.
+
+### Document structures
+
+- `SectionNode` contains a `HeadingNode` and ordered `Contents`. Markdown heading levels 1-6,
+	including setext headings, nest under the nearest preceding lower-level section. A heading at
+	the same or a higher level closes the current section. Content before the first heading remains
+	directly under the document. Section locations extend to the next peer/ancestor heading or EOF.
+- `ParagraphNode` contains sentences. `CodeBlockNode`, `MathBlockNode`, `TableBlockNode`, and
+	`ImageBlockNode` preserve the block's original Markdown and source location. Code includes its
+	info string; images include alt text and destination where available. Tables and math are not
+	parsed into cells or mathematical expressions.
+- `OtherBlockNode` preserves recognized lists, quotations, thematic breaks, front matter, HTML,
+	and other non-paragraph blocks as source text with a kind. Their internal structure is not yet
+	analyzed. Structural recognition depends on source spans supplied by OfficeIMO.
+- `InlineNode` records source-backed links, images, numeric and Pandoc-style citations, inline code,
+	and inline math. Links and images include labels/destinations where available. Inline nodes are
+	available on the document and, when they start in prose, on their sentence. No link is fetched,
+	citation resolved, or code/math evaluated.
+- `UnparsedTextNode` is a UTF-16 source range, not a second copy of the input. When a sentence has
+	a recognizable initial clause followed by unsupported text, the sentence contains the action
+	followed by an unparsed continuation; otherwise it contains one unparsed range. `Understood`
+	remains false and the diagnostic remains present. Partial clause analysis is heuristic.
+
+### Literals
+
+Sentence `Literals` are source-backed annotations, independent of whether the sentence was fully
+parsed. They do not replace tokens and do not imply entity identity or a semantic relationship.
+
+- `NumberLiteralNode`: invariant decimal numbers, optional signs, comma thousands groups and
+	scientific notation, within .NET `decimal` range. Other locale conventions are not inferred.
+- `DateLiteralNode`: ISO-style `yyyy-MM-dd` and `yyyy/M/d`, numeric `M/d/yyyy` or `d/M/yyyy`,
+	and English month-name dates with a four-digit year. Invalid dates are not dates. Numeric dates
+	that could be either month-first or day-first retain both `Candidates`; `Value` is null until
+	only one interpretation remains. No locale is guessed.
+- `TemperatureLiteralNode`: signed or decimal values with `°C`, `°F`, `°K`, `K`, `Kelvin`, or
+	`degree(s) Celsius/Fahrenheit/Kelvin`. The value and unit are retained without conversion.
+
+Code, math, opaque destinations and numeric citations are excluded from literal recognition.
+Dates without a year, currency, percentages, units other than temperature, locale-specific number
+formats, ranges, and complex mathematical expressions need dedicated future parsers. Numeric
+substrings can still appear as number literals when a larger form is not recognized.
+
+### Future Structures
+
+The following are not yet interpreted beyond the source-backed nodes above:
+
+- Structured list items, nested quotations, callouts, footnotes and definitions.
+- Table rows, cells, alignment, captions and merged cells.
+- Image captions, embedded media, figures and their cross-references.
+- Bibliography entries, citation targets, footnote targets and resolved links between sections.
+- Equations, symbols, mathematical operators and executable or language-specific code syntax.
+- Times, time zones, durations, currencies, percentages, measurements and locale-aware dates/numbers.
+- Entity identity, cross-sentence references, document-level context and inferred semantic roles.
+
+Implementations of these should preserve original text and offsets, distinguish uncertain from
+resolved interpretations, and avoid treating code, math, URLs or citation keys as ordinary prose.
 
 The internal grammar: every token appears exactly once in a sentence; even
 whitespace-only input is retained. Blank lines split paragraphs and `.`, `...`,
@@ -165,7 +229,7 @@ quoted text and other ambiguous cases are not linguistically resolved.
 navigation and lexical checks. A clause has a subject noun phrase, a verb phrase, an optional
 object and prepositional phrases. Additional complete clauses joined by `and`, `or`, or `but`
 are coordinations. Subordinate clauses nest up to 128 deep. An unsupported sentence yields an
-`unparsed-sentence` diagnostic and no statement nodes.
+`unparsed-sentence` diagnostic and may retain a parsed prefix.
 
 The grammar recognizes noun/pronoun/number heads with determiners and adjectives,
 a verb (optionally with auxiliaries), an optional noun phrase object,
@@ -177,7 +241,7 @@ token; this is a heuristic, not reliable disambiguation. Prepositional phrases
 are recorded at clause level without claiming whether they modify a verb or noun.
 Some inverted questions and phrase coordinations are recognized; inline Markdown formatting and other
 unsupported structures may not be parsed as clauses. An unsupported sentence
-retains all its tokens, has no AST nodes, and produces an `unparsed-sentence`
+retains all its tokens, includes an unparsed range, and produces an `unparsed-sentence`
 diagnostic. Non-prose-only input does not produce that diagnostic.
 
 Beyond plain clauses, the internal grammar recognizes verbless fragments such as headings
@@ -192,6 +256,7 @@ preceding sentence. Trailing `:`, `;` and `,` are tolerated.
 statements and diagnostics. By default it omits the token list; `--json-words` includes it with lexical
 alternatives and `--json-locations` includes locations. The console runner writes JSON to `results.json`
 (override with `--json-out <file>`) and accepts `--text "<sentence>"` for an ad-hoc sentence.
+Inline and unparsed ranges always include locations so they remain usable without that option.
 Locations are UTF-16 offsets into the **Markdown being processed**, not the
 original HTML or LaTeX. Token text and locations reconstruct that Markdown
 exactly, including whitespace and opaque content.

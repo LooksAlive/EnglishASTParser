@@ -3,7 +3,7 @@ namespace HIVE;
 // Linguistic analysis: splits tokens into sentences and parses each into temporary grammatical structures.
 internal sealed class GrammarParser
 {
-    public GrammarResult Parse(IReadOnlyList<Token> tokens)
+    public GrammarResult Parse(IReadOnlyList<Token> tokens, int start = 0)
     {
         ArgumentNullException.ThrowIfNull(tokens);
 
@@ -11,7 +11,7 @@ internal sealed class GrammarParser
         var sentences = new List<GrammarSentence>();
         var sentenceTokens = new List<Token>();
         var diagnostics = new List<ParseDiagnostic>();
-        var position = 0;
+        var position = start;
         var sentenceEnded = false;
 
         void FinishSentence()
@@ -22,11 +22,14 @@ internal sealed class GrammarParser
             var end = sentenceTokens[^1].Location.End;
             var tokensInSentence = sentenceTokens.ToArray();
             var parsed = new SentenceParser(tokensInSentence).Parse();
+            var partial = parsed is null ? new SentenceParser(tokensInSentence).ParsePrefix() : null;
             sentences.Add(new GrammarSentence(new Location(first, end - first), tokensInSentence)
             {
                 Clause = parsed?.Clause,
                 Coordinations = parsed?.Coordinations ?? [],
-                Fragment = parsed?.Fragment
+                Fragment = parsed?.Fragment,
+                PartialClause = partial?.Clause,
+                UnparsedLocation = partial?.Remainder
             });
             if (parsed is null && tokensInSentence.Any(token =>
                     token.Kind is TokenKind.Word or TokenKind.UnknownWord or TokenKind.Number))
@@ -81,7 +84,7 @@ internal sealed class GrammarParser
         }
 
         FinishParagraph();
-        return new GrammarResult(new GrammarDocument(new Location(0, position), paragraphs.ToArray()), diagnostics.ToArray());
+        return new GrammarResult(new GrammarDocument(new Location(start, position - start), paragraphs.ToArray()), diagnostics.ToArray());
     }
 
     private static bool IsSentenceTerminator(Token token) =>

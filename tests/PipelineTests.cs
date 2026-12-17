@@ -293,7 +293,7 @@ public sealed class PipelineTests
     public void AstJsonSerializesNestedActionInsteadOfFlatGraph()
     {
         using var json = JsonDocument.Parse(AstJson.Serialize(ParseDocument("Birds fly over the quiet lake.")));
-        var sentence = json.RootElement.GetProperty("paragraphs")[0].GetProperty("sentences")[0];
+        var sentence = json.RootElement.GetProperty("contents")[0].GetProperty("sentences")[0];
         var action = Assert.Single(sentence.GetProperty("nodes").EnumerateArray());
         Assert.Equal("ActionStatement", action.GetProperty("type").GetString());
         Assert.Equal("Birds", action.GetProperty("subject").GetProperty("text").GetString());
@@ -315,7 +315,9 @@ public sealed class PipelineTests
         var sentences = document.Sentences.ToArray();
         Assert.Equal(3, sentences.Length);
         Assert.False(sentences[2].Understood);
-        Assert.Empty(sentences[2].Nodes);
+        Assert.False(sentences[2].Understood);
+        var remainder = Assert.IsType<UnparsedTextNode>(sentences[2].Nodes[^1]);
+        Assert.Equal(" in.\t", text.Substring(remainder.Location.Start, remainder.Location.Length));
         Assert.Contains(document.Diagnostics, diagnostic => diagnostic.Code == "unparsed-sentence");
         Assert.Equal(text, string.Concat(sentences.SelectMany(sentence => sentence.Tokens).Select(token => token.Text)));
     }
@@ -340,7 +342,7 @@ public sealed class PipelineTests
     {
         using var json = JsonDocument.Parse(AstJson.Serialize(ParseDocument("John sat."),
             new AstJsonOptions(IncludeLocations: true, IncludeWords: true)));
-        var sentence = json.RootElement.GetProperty("paragraphs")[0].GetProperty("sentences")[0];
+        var sentence = json.RootElement.GetProperty("contents")[0].GetProperty("sentences")[0];
         Assert.Equal(0, sentence.GetProperty("location").GetProperty("start").GetInt32());
         var token = Assert.Single(sentence.GetProperty("tokens").EnumerateArray(), item =>
             item.GetProperty("text").GetString() == "sat");
@@ -358,6 +360,160 @@ public sealed class PipelineTests
         using var json = JsonDocument.Parse(AstJson.Serialize(document, indented: indented),
             new JsonDocumentOptions { MaxDepth = 1024 });
         Assert.Equal(text, json.RootElement.GetProperty("text").GetString());
+    }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void DocumentBuildsNestedSectionsAndBlocks(string newline)
+    {
+        var text = string.Join(newline, new[]
+        {
+            "Before the heading.", "", "# First", "", "Birds fly.", "", "## Child", "",
+            "```csharp", "int answer = 42;", "```", "", "| Name | Value |", "| --- | --- |", "| x | 1 |", "",
+            "![Diagram](image.png)", "", "# Second", "", "Cats sleep.", ""
+        });
+        var tokenization = new MarkdownTokenizer(Tokenizer.Value).Tokenize(text);
+        var document = new HIVE.Parser().Parse(tokenization);
+        Assert.Equal(text, string.Concat(document.Tokens.Select(token => token.Text)));
+        Assert.Collection(document.Contents,
+            node => Assert.IsType<ParagraphNode>(node),
+            node =>
+            {
+                var section = Assert.IsType<SectionNode>(node);
+                Assert.Equal("First", section.Heading.Text);
+                Assert.Equal(1, section.Heading.Level);
+                Assert.Equal(text.IndexOf("# Second", StringComparison.Ordinal), section.Location.End);
+                Assert.IsType<ParagraphNode>(section.Contents[0]);
+                var child = Assert.IsType<SectionNode>(section.Contents[1]);
+                Assert.Equal("Child", child.Heading.Text);
+                Assert.Contains(child.Contents, item => item is CodeBlockNode code && code.Info == "csharp");
+                Assert.Contains(child.Contents, item => item is TableBlockNode);
+                Assert.Contains(child.Contents, item => item is ImageBlockNode image && image.Destination == "image.png");
+            },
+            node => Assert.Equal("Second", Assert.IsType<SectionNode>(node).Heading.Text));
+        Assert.DoesNotContain(document.Diagnostics, diagnostic => diagnostic.Text == "csharp");
+        using var json = JsonDocument.Parse(AstJson.Serialize(document, new AstJsonOptions(IncludeLocations: true)));
+        Assert.Equal("Section", json.RootElement.GetProperty("contents")[1].GetProperty("type").GetString());
+    }
+
+    [Theory]
+    [InlineData("2024-12-31", 2024, 12, 31)]
+    [InlineData("March 15, 2024", 2024, 3, 15)]
+    [InlineData("15 March 2024", 2024, 3, 15)]
+    [InlineData("15 Sept 2024", 2024, 9, 15)]
+    [InlineData("31/12/2024", 2024, 12, 31)]
+    public void LiteralParserRecognizesUnambiguousDates(string text, int year, int month, int day)
+    {
+        var sentence = Assert.Single(ParseDocument(text).Sentences);
+        var date = Assert.IsType<DateLiteralNode>(Assert.Single(sentence.Literals));
+        Assert.Equal(new DateOnly(year, month, day), date.Value);
+        Assert.Equal(text, date.Text);
+        Assert.Equal(text, sentence.Text.Substring(date.Location.Start - sentence.Location.Start, date.Location.Length));
+    }
+
+    [Fact]
+    public void LiteralParserKeepsAmbiguousDatesWithoutGuessing()
+    {
+        var date = Assert.IsType<DateLiteralNode>(Assert.Single(Assert.Single(ParseDocument("03/04/2024").Sentences).Literals));
+        Assert.Null(date.Value);
+        Assert.Equal(new[] { new DateOnly(2024, 3, 4), new DateOnly(2024, 4, 3) }, date.Candidates);
+    }
+
+    [Theory]
+    [InlineData("-12.5 °C", -12.5, TemperatureUnit.Celsius)]
+    [InlineData("32 degrees Fahrenheit", 32, TemperatureUnit.Fahrenheit)]
+    [InlineData("273.15 °K", 273.15, TemperatureUnit.Kelvin)]
+    [InlineData("273.15 K", 273.15, TemperatureUnit.Kelvin)]
+    public void LiteralParserRecognizesTemperatures(string text, double value, TemperatureUnit unit)
+    {
+        var literal = Assert.IsType<TemperatureLiteralNode>(Assert.Single(Assert.Single(ParseDocument(text).Sentences).Literals));
+        Assert.Equal((decimal)value, literal.Value);
+        Assert.Equal(unit, literal.Unit);
+        Assert.Equal(text, literal.Text);
+    }
+
+    [Theory]
+    [InlineData("-1,234.50", -1234.5)]
+    [InlineData("6.02e2", 602)]
+    [InlineData(".5", 0.5)]
+    public void LiteralParserRecognizesNumberFormats(string text, double value)
+    {
+        var literal = Assert.IsType<NumberLiteralNode>(Assert.Single(Assert.Single(ParseDocument(text).Sentences).Literals));
+        Assert.Equal((decimal)value, literal.Value);
+        Assert.Equal(text, literal.Text);
+    }
+
+    [Fact]
+    public void LiteralParserDoesNotReadOpaqueMarkdown()
+    {
+        const string text = "The value is 5, not `2024-12-31` or $20°C$.";
+        var tokenization = new MarkdownTokenizer(Tokenizer.Value).Tokenize(text);
+        var document = new HIVE.Parser().Parse(tokenization);
+        var literals = document.Sentences.SelectMany(sentence => sentence.Literals).ToArray();
+        Assert.Equal(5, Assert.IsType<NumberLiteralNode>(Assert.Single(literals)).Value);
+    }
+
+    [Fact]
+    public void AstKeepsParsedPrefixAndUnparsedContinuation()
+    {
+        const string text = "She reads while singing.";
+        var document = ParseDocument(text);
+        var sentence = Assert.Single(document.Sentences);
+        Assert.False(sentence.Understood);
+        Assert.Collection(sentence.Nodes,
+            node =>
+            {
+                var action = Assert.IsType<ActionStatementNode>(node);
+                Assert.Equal("She", action.Subject?.Text);
+                Assert.Equal("reads", action.Action.Text);
+            },
+            node =>
+            {
+                var remainder = Assert.IsType<UnparsedTextNode>(node);
+                Assert.Equal(" while singing.", text.Substring(remainder.Location.Start, remainder.Location.Length));
+            });
+        Assert.Contains(document.Diagnostics, diagnostic => diagnostic.Code == "unparsed-sentence");
+    }
+
+    [Fact]
+    public void AstPreservesPartialAnalysisOfCorpusSentence()
+    {
+        const string text = "psychologists have examined the mental processes that underpin conscious and unconscious biases;";
+        var sentence = Assert.Single(ParseDocument(text).Sentences);
+        Assert.False(sentence.Understood);
+        var action = Assert.IsType<ActionStatementNode>(sentence.Nodes[0]);
+        Assert.Equal("psychologists", action.Subject?.Text);
+        Assert.Equal("have examined", action.Action.Text);
+        var remainder = Assert.IsType<UnparsedTextNode>(sentence.Nodes[^1]);
+        Assert.True(remainder.Location.Length > 0);
+        Assert.Equal(text, sentence.Text);
+    }
+
+    [Fact]
+    public void DocumentCapturesInlineReferencesWithoutInterpretingCode()
+    {
+        const string text = "Read [the paper](https://example.test) [@book] and [1 - 3] and `[@not-a-citation]` with $x+1$.";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        Assert.Contains(document.Inlines, inline => inline.Kind == MarkdownInlineKind.Link && inline.Destination == "https://example.test");
+        Assert.Equal(2, document.Inlines.Count(inline => inline.Kind == MarkdownInlineKind.Citation));
+        Assert.Empty(document.Sentences.SelectMany(sentence => sentence.Literals));
+        Assert.Contains(document.Inlines, inline => inline.Kind == MarkdownInlineKind.Code);
+        Assert.Contains(document.Inlines, inline => inline.Kind == MarkdownInlineKind.Math);
+        Assert.All(document.Inlines, inline => Assert.NotEmpty(text.Substring(inline.Location.Start, inline.Location.Length)));
+        Assert.Contains(document.Sentences.SelectMany(sentence => sentence.Inlines), inline => inline.Kind == MarkdownInlineKind.Link);
+    }
+
+    [Fact]
+    public void DocumentKeepsSetextHeadingsAndMathBlocks()
+    {
+        const string text = "Title\n=====\n\n$$\nx + y\n$$\n";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var section = Assert.IsType<SectionNode>(Assert.Single(document.Contents));
+        Assert.Equal("Title", section.Heading.Text);
+        var math = Assert.IsType<MathBlockNode>(Assert.Single(section.Contents));
+        Assert.Contains("x + y", math.Text);
+        Assert.Equal(math.Text, text.Substring(math.Location.Start, math.Location.Length));
     }
 
     [Fact]
