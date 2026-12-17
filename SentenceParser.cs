@@ -209,6 +209,60 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
 
             if (IsClauseConjunction(token))
             {
+                if (infinitives.Count > 0 && _cursor.PeekNext() is { } infinitiveMarker &&
+                    infinitiveMarker.Text.Equals("to", StringComparison.OrdinalIgnoreCase) &&
+                    _cursor.PeekNext(2) is { } infinitiveHead && TokenCursor.HasKind(infinitiveHead, WordKind.Verb))
+                {
+                    _cursor.Consume();
+                    var coordinatedInfinitive = ParseInfinitive();
+                    if (coordinatedInfinitive is not null)
+                    {
+                        infinitives.Add(coordinatedInfinitive with
+                        {
+                            Location = new Location(token.Location.Start, coordinatedInfinitive.Location.End - token.Location.Start),
+                            Conjunction = token
+                        });
+                        continue;
+                    }
+                    _cursor.Reset(mark);
+                }
+                if (_cursor.PeekNext() is { } preposition &&
+                    TokenCursor.HasKind(preposition, WordKind.Preposition) &&
+                    !TokenCursor.HasKind(preposition, WordKind.Determiner) &&
+                    !(preposition.Text.Equals("to", StringComparison.OrdinalIgnoreCase) &&
+                      _cursor.PeekNext(2) is { } infinitiveVerb && TokenCursor.HasKind(infinitiveVerb, WordKind.Verb)))
+                {
+                    _cursor.Consume();
+                    var phraseStart = _cursor.Position;
+                    if (ParsePrepositionalPhrase(stopAtVerb: true) is { } leadIn &&
+                        _cursor.Current is { } predicate && TokenCursor.HasKind(predicate, WordKind.Verb) &&
+                        !TokenCursor.IsNominalHead(predicate))
+                    {
+                        var adverbial = new AdverbialNode(leadIn.Location, _cursor.TokensFrom(phraseStart), leadIn);
+                        if (ParsePredicate(phraseStart, [adverbial], subject, depth) is { } coordinatedPredicate)
+                        {
+                            coordinations.Add(new CoordinatedClauseNode(token, coordinatedPredicate));
+                            continue;
+                        }
+                        _cursor.Reset(mark);
+                        break;
+                    }
+                    _cursor.Reset(mark);
+                    if (modifiers.Count > 0)
+                    {
+                        _cursor.Consume();
+                        if (ParsePrepositionalPhrase(stopAtVerb: false) is { } coordinatedModifier)
+                        {
+                            modifiers.Add(coordinatedModifier with
+                            {
+                                Location = new Location(token.Location.Start, coordinatedModifier.Location.End - token.Location.Start),
+                                Conjunction = token
+                            });
+                            continue;
+                        }
+                        _cursor.Reset(mark);
+                    }
+                }
                 if (_cursor.PeekNext() is { } next && TokenCursor.HasKind(next, WordKind.Verb) &&
                     !TokenCursor.IsNominalHead(next))
                 {
@@ -337,7 +391,7 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
     private InfinitiveNode? ParseInfinitive()
     {
         var start = _cursor.Position;
-        _cursor.Consume();
+        var marker = _cursor.Consume();
         var verb = ParseVerbPhrase();
 
         NounPhraseNode? obj = null;
@@ -361,7 +415,7 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
             }
             modifiers.Add(phrase);
         }
-        return new InfinitiveNode(_cursor.LocationFrom(start), verb, obj) { Modifiers = modifiers };
+        return new InfinitiveNode(_cursor.LocationFrom(start), marker, verb, obj) { Modifiers = modifiers };
     }
 
     // Leading adverbs ("Indeed,"), conjunctions ("And"), subordinate clauses ("When it rained,")

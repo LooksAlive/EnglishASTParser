@@ -69,15 +69,19 @@ internal sealed record ClauseNode(
     public SubordinateClauseNode? Subordinate => Subordinates.Count > 0 ? Subordinates[0] : null;
 }
 
-internal sealed record InfinitiveNode(Location Location, VerbPhraseNode Verb, NounPhraseNode? Object) : SyntaxNode(Location)
+internal sealed record InfinitiveNode(Location Location, Token Marker, VerbPhraseNode Verb, NounPhraseNode? Object) : SyntaxNode(Location)
 {
     public IReadOnlyList<PrepositionalPhraseNode> Modifiers { get; init; } = [];
+    public Token? Conjunction { get; init; }
 }
 
 internal sealed record CoordinatedClauseNode(Token Conjunction, ClauseNode Clause)
     : SyntaxNode(new Location(Conjunction.Location.Start, Clause.Location.End - Conjunction.Location.Start));
 
-internal sealed record PrepositionalPhraseNode(Location Location, Token Preposition, NounPhraseNode Object) : SyntaxNode(Location);
+internal sealed record PrepositionalPhraseNode(Location Location, Token Preposition, NounPhraseNode Object) : SyntaxNode(Location)
+{
+    public Token? Conjunction { get; init; }
+}
 
 internal sealed record SubordinateClauseNode(Token Conjunction, ClauseNode Clause)
     : SyntaxNode(new Location(Conjunction.Location.Start, Clause.Location.End - Conjunction.Location.Start))

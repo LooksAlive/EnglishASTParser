@@ -150,6 +150,7 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 json["value"] = ConvertNode(argument.Value);
                 break;
             case PrepositionalModifierNode modifier:
+                if (modifier.Conjunction is not null) json["conjunction"] = modifier.Conjunction.Text;
                 json["preposition"] = modifier.Preposition.Text;
                 json["object"] = ConvertNode(modifier.Object);
                 break;
@@ -159,6 +160,8 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 if (adverbial.Clause is not null) json["clause"] = ConvertNode(adverbial.Clause);
                 break;
             case InfinitiveExpressionNode infinitive:
+                if (infinitive.Conjunction is not null) json["conjunction"] = infinitive.Conjunction.Text;
+                json["marker"] = infinitive.Marker.Text;
                 json["action"] = ConvertNode(infinitive.Action);
                 if (infinitive.Object is not null) json["object"] = ConvertNode(infinitive.Object);
                 AddItems(json, "modifiers", infinitive.Modifiers);

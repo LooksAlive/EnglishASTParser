@@ -90,11 +90,17 @@ public sealed record ActionStatementNode(
 }
 
 public sealed record ActionArgumentNode(Location Location, ArgumentRole Role, EntityExpressionNode Value) : AstNode(Location);
-public sealed record PrepositionalModifierNode(Location Location, Token Preposition, EntityExpressionNode Object) : AstNode(Location);
+public sealed record PrepositionalModifierNode(Location Location, Token Preposition, EntityExpressionNode Object) : AstNode(Location)
+{
+    public Token? Conjunction { get; init; }
+}
 public sealed record AdverbialExpressionNode(Location Location, IReadOnlyList<Token> Tokens,
     PrepositionalModifierNode? Phrase, SubordinateActionNode? Clause) : AstNode(Location);
-public sealed record InfinitiveExpressionNode(Location Location, ActionExpressionNode Action, EntityExpressionNode? Object,
-    IReadOnlyList<PrepositionalModifierNode> Modifiers) : AstNode(Location);
+public sealed record InfinitiveExpressionNode(Location Location, Token Marker, ActionExpressionNode Action, EntityExpressionNode? Object,
+    IReadOnlyList<PrepositionalModifierNode> Modifiers) : AstNode(Location)
+{
+    public Token? Conjunction { get; init; }
+}
 public sealed record SubordinateActionNode(Location Location, Token Marker, SubordinateKind Kind, ActionStatementNode Statement)
     : AstNode(Location);
 public sealed record CoordinatedActionNode(Location Location, Token Conjunction, ActionStatementNode Statement, bool SharesSubject)

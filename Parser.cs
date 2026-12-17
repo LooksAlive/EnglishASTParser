@@ -164,9 +164,9 @@ public sealed class Parser
             Modifiers = clause.Modifiers.Select(BuildModifier).ToArray(),
             LeadIns = clause.LeadIns.Select(BuildAdverbial).ToArray(),
             Adjuncts = clause.Adjuncts.Select(BuildAdverbial).ToArray(),
-            Infinitives = clause.Infinitives.Select(infinitive => new InfinitiveExpressionNode(infinitive.Location,
+            Infinitives = clause.Infinitives.Select(infinitive => new InfinitiveExpressionNode(infinitive.Location, infinitive.Marker,
                 BuildAction(infinitive.Verb, []), infinitive.Object is null ? null : BuildEntity(infinitive.Object),
-                infinitive.Modifiers.Select(BuildModifier).ToArray())).ToArray(),
+                infinitive.Modifiers.Select(BuildModifier).ToArray()) { Conjunction = infinitive.Conjunction }).ToArray(),
             Subordinates = clause.Subordinates.Select(BuildSubordinate).ToArray(),
             Coordinations = clause.PredicateCoordinations.Select(coordination => BuildCoordination(coordination, true)).ToArray()
         };
@@ -193,7 +193,7 @@ public sealed class Parser
     }
 
     private static PrepositionalModifierNode BuildModifier(PrepositionalPhraseNode phrase) =>
-        new(phrase.Location, phrase.Preposition, BuildEntity(phrase.Object));
+        new(phrase.Location, phrase.Preposition, BuildEntity(phrase.Object)) { Conjunction = phrase.Conjunction };
 
     private static AdverbialExpressionNode BuildAdverbial(AdverbialNode adverbial) =>
         new(adverbial.Location, adverbial.Tokens, adverbial.Phrase is null ? null : BuildModifier(adverbial.Phrase),

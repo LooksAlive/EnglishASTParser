@@ -105,6 +105,80 @@ public sealed class PipelineTests
         Assert.DoesNotContain(result.Diagnostics, item => item.Code == "unparsed-sentence");
     }
 
+    [Theory]
+    [InlineData("Speakers of these languages are found in the Gambia, in the former Casamance region of Southern Senegal and in Guinea Bissau.", "and", "in", "Guinea Bissau")]
+    [InlineData("She reads in the garden or by the window.", "or", "by", "the window")]
+    public void AstParsesCoordinatedPrepositionalModifiers(string text, string conjunction, string preposition, string obj)
+    {
+        var sentence = Assert.Single(new HIVE.Parser().Parse(Tokenizer.Value.Tokenize(text)).Sentences);
+        Assert.True(sentence.Understood);
+        var action = Assert.IsType<ActionStatementNode>(Assert.Single(sentence.Nodes));
+        var modifier = action.Modifiers[^1];
+        Assert.Equal(conjunction, modifier.Conjunction?.Text);
+        Assert.Equal(preposition, modifier.Preposition.Text);
+        Assert.Equal(obj, modifier.Object.Text);
+        Assert.Equal($"{conjunction} {preposition} {obj}", text.Substring(modifier.Location.Start, modifier.Location.Length));
+        using var json = JsonDocument.Parse(AstJson.Serialize(new HIVE.Parser().Parse(Tokenizer.Value.Tokenize(text))));
+        var modifiers = json.RootElement.GetProperty("contents")[0].GetProperty("sentences")[0]
+            .GetProperty("nodes")[0].GetProperty("modifiers");
+        Assert.Equal(conjunction, modifiers[modifiers.GetArrayLength() - 1].GetProperty("conjunction").GetString());
+    }
+
+    [Fact]
+    public void AstDistinguishesCoordinatedPredicateWithPrepositionalLeadIn()
+    {
+        const string text = "He was an early supporter of the Esperanto offshoot Ido and in 1927 published his own project Novial.";
+        var sentence = Assert.Single(new HIVE.Parser().Parse(Tokenizer.Value.Tokenize(text)).Sentences);
+        Assert.True(sentence.Understood);
+        var first = Assert.IsType<ActionStatementNode>(Assert.Single(sentence.Nodes));
+        Assert.Equal("of", Assert.Single(first.Modifiers).Preposition.Text);
+        var next = Assert.Single(first.Coordinations);
+        Assert.True(next.SharesSubject);
+        Assert.Equal("and", next.Conjunction.Text);
+        Assert.Equal("published", next.Statement.Action.Text);
+        var leadIn = Assert.Single(next.Statement.LeadIns);
+        Assert.Equal("in", leadIn.Phrase?.Preposition.Text);
+        Assert.Equal("1927", leadIn.Phrase?.Object.Text);
+        Assert.Equal("his own project Novial", Assert.Single(next.Statement.Arguments).Value.Text);
+    }
+
+    [Fact]
+    public void AstParsesCoordinatedInfinitives()
+    {
+        const string text = "We called on the manager to meet the team and to review the plan.";
+        var sentence = Assert.Single(new HIVE.Parser().Parse(Tokenizer.Value.Tokenize(text)).Sentences);
+        Assert.True(sentence.Understood);
+        var action = Assert.IsType<ActionStatementNode>(Assert.Single(sentence.Nodes));
+        Assert.Collection(action.Infinitives,
+            first => { Assert.Equal("to", first.Marker.Text); Assert.Equal("meet", first.Action.Text); Assert.Equal("the team", first.Object?.Text); },
+            second =>
+            {
+                Assert.Equal("and", second.Conjunction?.Text);
+                Assert.Equal("to", second.Marker.Text);
+                Assert.Equal("review", second.Action.Text);
+                Assert.Equal("the plan", second.Object?.Text);
+                Assert.Equal("and to review the plan", text.Substring(second.Location.Start, second.Location.Length));
+            });
+        using var json = JsonDocument.Parse(AstJson.Serialize(new HIVE.Parser().Parse(Tokenizer.Value.Tokenize(text))));
+        var infinitives = json.RootElement.GetProperty("contents")[0].GetProperty("sentences")[0]
+            .GetProperty("nodes")[0].GetProperty("infinitives");
+        Assert.Equal("and", infinitives[1].GetProperty("conjunction").GetString());
+        Assert.Equal("to", infinitives[1].GetProperty("marker").GetString());
+    }
+
+    [Theory]
+    [InlineData("She reads in the garden and in.")]
+    [InlineData("She wants to read and to.")]
+    public void AstKeepsIncompleteCoordinationsUnparsed(string text)
+    {
+        var document = new HIVE.Parser().Parse(Tokenizer.Value.Tokenize(text));
+        var sentence = Assert.Single(document.Sentences);
+        Assert.False(sentence.Understood);
+        Assert.Contains(sentence.Nodes, node => node is UnparsedTextNode);
+        Assert.Contains(document.Diagnostics, diagnostic => diagnostic.Code == "unparsed-sentence");
+        Assert.Equal(text, string.Concat(sentence.Tokens.Select(token => token.Text)));
+    }
+
     [Fact]
     public void ParserCanFollowAnIntransitiveVerbWithAPrepositionalPhrase()
     {

@@ -158,6 +158,9 @@ They are not classified as people, places or objects, and pronouns are not resol
 expressions preserve their verb tokens and inferred tense, aspect, negation, modality and voice.
 Subordinate and coordinated actions are nested; a coordination that shares its subject marks that
 fact rather than fabricating a second occurrence. Fragments have a `FragmentExpressionNode`.
+Coordinated prepositional modifiers retain their conjunction, as do coordinated infinitives;
+infinitive nodes also retain the `to` marker. A shared-subject action can begin with a
+prepositional lead-in, such as `and in 1927 published ...`. Incomplete coordinations remain unparsed.
 The grammar parser (`GrammarParser`, `SentenceParser`, `TokenCursor`, `SyntaxTree.cs`) is internal.
 
 `DocumentNode.Text` and `DocumentNode.Tokens` retain the entire input exactly, including headings,
