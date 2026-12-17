@@ -1,11 +1,11 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace HIVE;
 
 partial class Program
 {
-    private const int MaxExamplesPerOutcome = 3;
 
     static int Main(string[] args)
     {
@@ -16,6 +16,7 @@ partial class Program
             string? inputPath = null;
             string? reportPath = null;
             string? inputText = null;
+            var jsonPath = "results.json";
             var jsonOptions = new AstJsonOptions();
             for (var i = 0; i < args.Length; i++)
             {
@@ -25,12 +26,14 @@ partial class Program
                     reportPath = args[++i];
                 else if (args[i] == "--text" && inputText is null && i + 1 < args.Length)
                     inputText = args[++i];
+                else if (args[i] == "--json-out" && i + 1 < args.Length)
+                    jsonPath = args[++i];
                 else if (args[i] == "--json-words")
                     jsonOptions = jsonOptions with { IncludeWords = true };
                 else if (args[i] == "--json-locations")
                     jsonOptions = jsonOptions with { IncludeLocations = true };
                 else
-                    throw new ArgumentException("Usage: HIVE [--input <file>] [--report <new-json-file>] [--json-words] [--json-locations]");
+                    throw new ArgumentException("Usage: HIVE [--input <file>] [--report <new-json-file>] [--json-out <file>] [--json-words] [--json-locations]");
             }
 
             var documents = inputText is not null ? new[] { new SourceDocument(inputText, null) }
@@ -44,20 +47,27 @@ partial class Program
             var failures = new List<DocumentFailures>();
             var passed = 0;
             var failed = 0;
+            int entities = 0, events = 0, relationships = 0, unresolved = 0;
+            var results = new JsonArray();
 
             foreach (var document in documents)
             {
                 var tokenization = markdownTokenizer.Tokenize(document.Text);
                 var tokens = tokenization.Tokens;
                 var result = parser.Parse(tokens);
-                var sentences = result.Document.Paragraphs.SelectMany(paragraph => paragraph.Sentences).ToArray();
-                var success = sentences.Length == 1 && (sentences[0].Clause is not null || sentences[0].Fragment is not null);
-                var outcomeCount = success ? ++passed : ++failed;
-                if (outcomeCount <= MaxExamplesPerOutcome)
+                var success = result.Sentences.Count == 1 && result.Sentences[0].Understood;
+                if (success) passed++; else failed++;
+                entities += result.Entities.Count();
+                events += result.Events.Count();
+                relationships += result.Relationships.Count;
+                unresolved += result.Nodes.OfType<EntityReferenceNode>().Count(r => r.Status != ResolutionStatus.Resolved);
+                results.Add(new JsonObject
                 {
-                    Console.WriteLine(success ? "\nPASSED example:" : "\nFAILED example:");
-                    PrintDocument(document.Text, tokens, result, jsonOptions);
-                }
+                    ["source"] = document.Reference,
+                    ["text"] = document.Text,
+                    ["passed"] = success,
+                    ["document"] = new AstJson(jsonOptions).Convert(result)
+                });
                 var notices = document.ConversionDiagnostics.Concat(tokenization.Diagnostics).ToArray();
                 foreach (var notice in notices)
                     Console.Error.WriteLine($"{notice.Stage} {notice.Severity} {notice.Code}: {notice.Message}" +
@@ -70,6 +80,9 @@ partial class Program
             Console.WriteLine($"\nInput items: {documents.Length}");
             Console.WriteLine($"Passed: {passed} ({100.0 * passed / documents.Length:F1}%)");
             Console.WriteLine($"Failed: {failed} ({100.0 * failed / documents.Length:F1}%)");
+            Console.WriteLine($"Entities: {entities}, events: {events}, relationships: {relationships}, unresolved/ambiguous references: {unresolved}");
+            File.WriteAllText(jsonPath, results.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
+            Console.WriteLine($"Results JSON: {Path.GetFullPath(jsonPath)}");
             if (reportPath is not null)
                 FailureReport.Write(reportPath, failures);
             return 0;
@@ -105,23 +118,4 @@ partial class Program
 
     [System.Text.RegularExpressions.GeneratedRegex(@"\s*\[\s*\d+(?:\s*[-,\u2013\u2014]\s*\d+)*\s*\]")]
     private static partial System.Text.RegularExpressions.Regex NumericReference();
-
-    private static void PrintDocument(string text, IReadOnlyList<Token> tokens, ParseResult result, AstJsonOptions jsonOptions)
-    {
-        Console.WriteLine($"\nSentence: {text}");
-        Console.WriteLine($"Tokens: {string.Join(" | ", tokens.Where(token => token.Kind != TokenKind.Whitespace).Select(token => token.Text))}");
-
-        var recognized = tokens
-            .Where(token => token.Words.Count > 0)
-            .Select(token => token.Text);
-        Console.WriteLine($"Recognized words: {string.Join(", ", recognized.DefaultIfEmpty("none"))}");
-        if (jsonOptions.IncludeWords)
-            Console.WriteLine("Lexicon: " + string.Join(" | ", tokens.Where(token => token.Kind != TokenKind.Whitespace)
-                .Select(token => $"{token.Text}={string.Join("/", token.Words.Select(word => word.Kind).Distinct())}")));
-        Console.WriteLine($"AST: {result.Document.Paragraphs.Count} paragraph(s), " +
-            $"{result.Document.Paragraphs.Sum(paragraph => paragraph.Sentences.Count)} sentence(s); " +
-            $"{result.Diagnostics.Count} diagnostic(s).");
-        Console.WriteLine("AST (JSON):");
-        Console.WriteLine(AstJson.Serialize(result, jsonOptions));
-    }
 }

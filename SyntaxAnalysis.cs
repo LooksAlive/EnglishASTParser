@@ -68,6 +68,9 @@ internal static class ClauseArguments
         "be", "become", "seem", "appear", "remain", "stay", "feel", "look", "sound"
     };
 
+    public static bool IsLinking(VerbPhraseNode verb) =>
+        verb.Head is { } head && head.Words.Any(word => word.Kind == WordKind.Verb && LinkingVerbs.Contains(word.Lemma));
+
     public static IReadOnlyList<ArgumentNode> Resolve(ClauseNode clause)
     {
         var phrases = new List<NounPhraseNode>();
@@ -77,7 +80,7 @@ internal static class ClauseArguments
         if (phrases.Count == 0)
             return [];
 
-        var linking = clause.Verb.Head is { } head && head.Words.Any(word => word.Kind == WordKind.Verb && LinkingVerbs.Contains(word.Lemma));
+        var linking = IsLinking(clause.Verb);
         var arguments = new List<ArgumentNode>();
         for (var i = 0; i < phrases.Count; i++)
         {
@@ -89,69 +92,5 @@ internal static class ClauseArguments
             arguments.Add(new ArgumentNode(phrases[i].Location, role, phrases[i]));
         }
         return arguments;
-    }
-}
-
-// Linear views over the tree, for linking later sentences to the entities mentioned in earlier ones.
-public static class SyntaxWalker
-{
-    // Every noun phrase of the sentence in reading order, including those nested in prepositional phrases and subordinates.
-    public static IReadOnlyList<NounPhraseNode> NounPhrases(SentenceNode sentence)
-    {
-        var found = new List<NounPhraseNode>();
-        if (sentence.Clause is not null)
-            Collect(sentence.Clause, found);
-        foreach (var coordination in sentence.Coordinations)
-            Collect(coordination.Clause, found);
-        if (sentence.Fragment is { } fragment)
-        {
-            Collect(fragment.Head, found);
-            foreach (var modifier in fragment.Modifiers)
-                Collect(modifier.Object, found);
-            foreach (var apposition in fragment.Appositions)
-                Collect(apposition, found);
-        }
-        return found.OrderBy(phrase => phrase.Location.Start).ToArray();
-    }
-
-    private static void Collect(ClauseNode clause, List<NounPhraseNode> found)
-    {
-        foreach (var leadIn in clause.LeadIns)
-            Collect(leadIn, found);
-        Collect(clause.Subject, found);
-        foreach (var argument in clause.Arguments)
-            Collect(argument.Value, found);
-        foreach (var modifier in clause.Modifiers)
-            Collect(modifier.Object, found);
-        foreach (var adjunct in clause.Adjuncts)
-            Collect(adjunct, found);
-        foreach (var infinitive in clause.Infinitives)
-        {
-            if (infinitive.Object is not null)
-                Collect(infinitive.Object, found);
-            foreach (var modifier in infinitive.Modifiers)
-                Collect(modifier.Object, found);
-        }
-        foreach (var subordinate in clause.Subordinates)
-            Collect(subordinate.Clause, found);
-        foreach (var coordination in clause.PredicateCoordinations)
-            Collect(coordination.Clause, found);
-    }
-
-    private static void Collect(AdverbialNode adverbial, List<NounPhraseNode> found)
-    {
-        if (adverbial.Phrase is not null)
-            Collect(adverbial.Phrase.Object, found);
-        if (adverbial.Clause is not null)
-            Collect(adverbial.Clause.Clause, found);
-    }
-
-    private static void Collect(NounPhraseNode phrase, List<NounPhraseNode> found)
-    {
-        if (phrase.Tokens.Count == 0)
-            return;
-        found.Add(phrase);
-        foreach (var modifier in phrase.Modifiers)
-            Collect(modifier.Object, found);
     }
 }

@@ -9,6 +9,7 @@
 
     <ItemGroup>
         <Compile Remove="tests\**\*.cs" />
+        <InternalsVisibleTo Include="HIVE.Tests" />
         <PackageReference Include="OfficeIMO.Latex.Markdown" Version="3.6.2" />
         <PackageReference Include="OfficeIMO.Markdown.Html" Version="3.6.2" />
     </ItemGroup>

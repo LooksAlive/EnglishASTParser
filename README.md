@@ -136,22 +136,42 @@ Each token has the exact source `Text`, a `Location` (`Start`, `Length`, exclusi
 - `UnknownWord`: letter text with no lexical match; no guessed classification.
 - `Number`, `Punctuation`, `Symbol`, `Whitespace`, `Opaque`: non-word tokens.
 
-`Parser.Parse(tokens)` consumes the complete, contiguous token stream in order
-and returns a `ParseResult` containing `DocumentNode`, `ParagraphNode`, and
-`SentenceNode` objects. Every token appears exactly once in a sentence; even
+## Semantic AST (HIVE)
+
+The output is a connected semantic document, not a sentence tree. The pipeline is:
+
+```
+tokens -> linguistic analysis (internal grammar) -> semantic builder -> entity/reference resolution -> DocumentNode
+```
+
+`Parser.Parse(tokens)` returns a `DocumentNode` with the original `Text`, all `Nodes`, all
+`Relationships`, per-sentence `Sentences` (`SentenceSource.Understood`) and `Diagnostics`. Helpers:
+`Find(id)`, `Entities`, `Events`, `RelationshipsOf(id)` and `MainEntities(count)`.
+
+- Nodes derive from `AstNode(Id, Location)`: entities (`PersonNode`, `OrganizationNode`, `PlaceNode`,
+  `ObjectNode`, `ConceptNode`), events (`ActionNode`, `OccurrenceNode`, with tense, aspect, negation,
+  modality, certainty, voice and mood), `AttributeNode`, `QuantityNode`, `TemporalExpressionNode` and
+  `EntityReferenceNode` (pronoun/relative/demonstrative/possessive references with a `Resolved`,
+  `Ambiguous` or `Unresolved` status and candidates).
+- `AstRelationship(Id, SourceId, TargetId, Type, Location)` is first-class. Types include `Agent`,
+  `Patient`, `Theme`, `Recipient`, `Possessor`, `Location`, `Time`, `Cause`, `Condition`, `Purpose`,
+  `Content`, `Contrast`, `Coordination`, `Before`, `After`, `Attribute`, `Identity`, `Reference`, ...
+  Event roles point from the event to the participant; `Reference` points from a reference to its entity.
+- Entity reuse and coreference live in `EntityResolver`: repeated definite mentions share one entity,
+  indefinite ones create new entities, and pronouns resolve by recency/role salience, number and
+  animacy. Close calls stay `Ambiguous` and unmatched pronouns stay `Unresolved` rather than guessing.
+- The grammar parser (`GrammarParser`, `SentenceParser`, `TokenCursor`, `SyntaxTree.cs`) is internal; its
+  records are temporary structures and are not part of the public model.
+
+The internal grammar: every token appears exactly once in a sentence; even
 whitespace-only input is retained. Blank lines split paragraphs and `.`, `...`,
 `!`, and `?` end sentences using a simple punctuation heuristic. Abbreviations,
 quoted text and other ambiguous cases are not linguistically resolved.
-Sentence detection is separate from the token-by-token descending parser.
 `SentenceParser` parses clauses and phrases using `TokenCursor` for token
-navigation and lexical checks. For a supported sentence, `SentenceNode.Clause`
-contains a subject noun phrase, a verb phrase, an optional object noun phrase,
-and zero or more prepositional phrases, each containing a preposition and a
-noun phrase. Additional complete clauses joined by `and`, `or`, or `but` are
-available in `SentenceNode.Coordinations`. A clause can also contain a nested
-`because` clause; nesting is limited to 128 clauses. For example, `Peter has one god.`
-gives `Peter`, `has`, and `one god`. Phrase spans exclude surrounding whitespace
-and sentence punctuation; `SentenceNode.Tokens` retains the complete source.
+navigation and lexical checks. A clause has a subject noun phrase, a verb phrase, an optional
+object and prepositional phrases. Additional complete clauses joined by `and`, `or`, or `but`
+are coordinations. Subordinate clauses nest up to 128 deep. An unsupported sentence yields an
+`unparsed-sentence` diagnostic and no semantic nodes.
 
 The grammar recognizes noun/pronoun/number heads with determiners and adjectives,
 a verb (optionally with auxiliaries), an optional noun phrase object,
@@ -174,18 +194,12 @@ in `ClauseNode.LeadIns`, prepositional modifiers on the subject
 bracketed citations such as `[1 - 3]`, which are skipped and stay attached to the
 preceding sentence. Trailing `:`, `;` and `,` are tolerated.
 
-All nodes derive from `SyntaxNode`. Noun phrases expose an explicit `Head`, `Determiners`,
-`Adjectives` (premodifiers) and list `Conjuncts`; clauses expose post-verb `Arguments` with a
-`GrammaticalRole` (`DirectObject`, `IndirectObject`, `SubjectComplement`, ...); subordinate clauses
-carry a `SubordinationType` (`Content`, `Relative`, `Adverbial`, `Interrogative`).
-`SyntaxWalker.NounPhrases(sentence)` returns a flat, reading-order list of the sentence's noun
-phrases (also emitted as `mentions` in the JSON) for linking entities across sentences.
-
-`AstJson.Serialize(ParseResult)` renders the tree as JSON with a `type` per node
-(`Document`, `Sentence`, `Clause`, `Fragment`, `NounPhrase`, `Token`, ...). By default
-only structure is emitted; word details and locations are opt-in via
-`AstJsonOptions(IncludeWords, IncludeLocations)`. The console runner prints this JSON
-and accepts `--json-words`, `--json-locations` and `--text "<sentence>"` (parse one
+`AstJson.Serialize(DocumentNode)` renders the document as JSON: `nodes` (short ids such as `n1`, a
+`type` and semantic properties), `relationships` (`type`, `source`, `target`, `description`),
+`sentences` and `diagnostics`. By default only structure is emitted; lemmas and locations are
+opt-in via `AstJsonOptions(IncludeWords, IncludeLocations)`. The console runner writes the JSON of
+every item to `results.json` (override with `--json-out <file>`) and logs only statistics (pass/fail,
+entity, event and relationship counts). It also accepts `--json-words`, `--json-locations` and `--text "<sentence>"` (parse one
 ad-hoc sentence).
 Locations are UTF-16 offsets into the **Markdown being processed**, not the
 original HTML or LaTeX. Token text and locations reconstruct that Markdown
@@ -196,7 +210,7 @@ diagnostic records containing a code, message, text and location. Conversion
 diagnostics are separate and use OfficeIMO's original-source location, when
 available; they must not be interpreted as Markdown token offsets. Currently the
 parser emits `unknown-word` and `unparsed-sentence` records. Unknown words
-remain in the AST and do not cause parsing to fail. Unsupported input formats and conversion errors fail
+remain in the document and do not cause parsing to fail. Unsupported input formats and conversion errors fail
 explicitly and are not represented as successful parse diagnostics.
 
 Run the focused tests with:

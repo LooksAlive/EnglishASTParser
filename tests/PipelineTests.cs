@@ -1,6 +1,7 @@
 using System.Text.Json;
 using HIVE;
 using Xunit;
+using Parser = HIVE.GrammarParser;
 
 public sealed class PipelineTests
 {
@@ -223,7 +224,6 @@ public sealed class PipelineTests
         Assert.Equal(["The"], clause.Subject.Determiners.Select(t => t.Text));
         Assert.Equal(["large", "red"], clause.Subject.Adjectives.Select(t => t.Text));
         Assert.Equal(GrammaticalRole.SubjectComplement, Assert.Single(clause.Arguments).Role);
-        Assert.Equal(["car", "garden", "focus"], SyntaxWalker.NounPhrases(sentence).Select(p => p.Head!.Text));
 
         result = new Parser().Parse(Tokenizer.Value.Tokenize("The employee gave the manager a report."));
         clause = Assert.IsType<ClauseNode>(Assert.Single(Assert.Single(result.Document.Paragraphs).Sentences).Clause);
@@ -231,19 +231,89 @@ public sealed class PipelineTests
         Assert.Equal("report", clause.DirectObject?.Head?.Text);
     }
 
+    private static DocumentNode Semantic(string text) => new HIVE.Parser().Parse(Tokenizer.Value.Tokenize(text));
+
+    private static IEnumerable<string> Relations(DocumentNode document) => document.Relationships.Select(relationship =>
+        $"{document.Find(relationship.SourceId) switch { EntityReferenceNode r => r.Text, EntityNode e => e.Text, EventNode v => v.Text, _ => "?" }}" +
+        $" {relationship.Type} " +
+        $"{document.Find(relationship.TargetId) switch { EntityReferenceNode r => r.Text, EntityNode e => e.Text, EventNode v => v.Text, AttributeNode a => a.Text, _ => "?" }}");
+
     [Fact]
-    public void AstJsonSerializesNodesWithTypeDiscriminators()
+    public void SemanticDocumentReusesEntitiesAndResolvesPronounsAcrossSentences()
     {
-        var result = new Parser().Parse(Tokenizer.Value.Tokenize("She reads a book. Introduction."));
-        using var json = JsonDocument.Parse(AstJson.Serialize(result));
-        var sentences = json.RootElement.GetProperty("document").GetProperty("paragraphs")[0].GetProperty("sentences");
-        Assert.Equal("Sentence", sentences[0].GetProperty("type").GetString());
-        Assert.Equal("Clause", sentences[0].GetProperty("clause").GetProperty("type").GetString());
-        var arguments = sentences[0].GetProperty("clause").GetProperty("arguments");
-        Assert.Equal("DirectObject", arguments[0].GetProperty("role").GetString());
-        Assert.Equal("a book", arguments[0].GetProperty("value").GetProperty("text").GetString());
-        Assert.Equal("book", arguments[0].GetProperty("value").GetProperty("head").GetString());
-        Assert.Equal("Fragment", sentences[1].GetProperty("fragment").GetProperty("type").GetString());
+        var document = Semantic("John entered the room. He sat.");
+        Assert.All(document.Sentences, sentence => Assert.True(sentence.Understood));
+        var john = Assert.Single(document.Entities.OfType<PersonNode>());
+        Assert.Equal(2, john.Mentions.Count);
+        var he = Assert.Single(document.Nodes.OfType<EntityReferenceNode>());
+        Assert.Equal(ResolutionStatus.Resolved, he.Status);
+        Assert.Equal(john.Id, he.ResolvedId);
+        var relations = Relations(document).ToArray();
+        Assert.Contains("entered Agent John", relations);
+        Assert.Contains("sat Agent John", relations);
+        Assert.Contains("entered Patient room", relations);
+        Assert.Same(john, document.MainEntities(1)[0]);
+    }
+
+    [Fact]
+    public void SemanticDocumentKeepsUnresolvedReferencesInsteadOfGuessing()
+    {
+        var document = Semantic("He sat.");
+        var reference = Assert.Single(document.Nodes.OfType<EntityReferenceNode>());
+        Assert.Equal(ResolutionStatus.Unresolved, reference.Status);
+        Assert.Null(reference.ResolvedId);
+        Assert.Contains("sat Agent He", Relations(document));
+    }
+
+    [Fact]
+    public void SemanticEventsCarryTenseNegationModalityAndVoice()
+    {
+        var negated = Assert.Single(Semantic("John might not enter the room.").Events);
+        Assert.True(negated.IsNegated);
+        Assert.Equal(Modality.Possibility, negated.Modality);
+        Assert.Equal(Certainty.Possible, negated.Certainty);
+
+        var future = Assert.Single(Semantic("John will enter the room.").Events);
+        Assert.Equal(Tense.Future, future.Tense);
+
+        var passive = Semantic("The car was bought by John.");
+        var bought = Assert.Single(passive.Events);
+        Assert.Equal(Voice.Passive, bought.Voice);
+        Assert.Contains("was bought Patient car", Relations(passive));
+        Assert.Contains("was bought Agent John", Relations(passive));
+    }
+
+    [Fact]
+    public void SemanticDocumentLinksEventsByConditionAndCoordination()
+    {
+        var because = Semantic("John left because the car broke.");
+        Assert.Contains("left Cause broke", Relations(because));
+
+        var coordinated = Semantic("John smiled and waved.");
+        Assert.Contains("smiled Coordination waved", Relations(coordinated));
+        Assert.Contains("waved Agent John", Relations(coordinated));
+    }
+
+    [Fact]
+    public void SemanticDocumentOmitsUnparsedSentencesButReportsThem()
+    {
+        var document = Semantic("She reads in.");
+        Assert.False(Assert.Single(document.Sentences).Understood);
+        Assert.Empty(document.Nodes);
+        Assert.Contains(document.Diagnostics, diagnostic => diagnostic.Code == "unparsed-sentence");
+    }
+
+    [Fact]
+    public void AstJsonSerializesSemanticNodesAndRelationships()
+    {
+        using var json = JsonDocument.Parse(AstJson.Serialize(Semantic("John entered the room. He sat.")));
+        var nodes = json.RootElement.GetProperty("nodes");
+        Assert.Equal("Person", nodes[0].GetProperty("type").GetString());
+        Assert.Contains(nodes.EnumerateArray(), node => node.GetProperty("type").GetString() == "EntityReference" &&
+                                                        node.GetProperty("resolvedTo").GetString() == "n1");
+        Assert.Contains(json.RootElement.GetProperty("relationships").EnumerateArray(),
+            relationship => relationship.GetProperty("type").GetString() == "Agent");
+        Assert.False(nodes[0].TryGetProperty("location", out _));
     }
 
     [Fact]
