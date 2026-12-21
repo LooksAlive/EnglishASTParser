@@ -12,9 +12,17 @@ public sealed record MarkdownTokenizationResult(
 public enum MarkdownBlockKind { Heading, Code, Math, Table, Image, Quote, List, ThematicBreak, FrontMatter, Html, Other }
 
 public sealed record MarkdownBlockSpan(Location Location, MarkdownBlockKind Kind, int? Level = null,
-    string? Title = null, string? Detail = null);
+    string? Title = null, string? Detail = null)
+{
+    public TableBlockNode? Table { get; init; }
+    public IReadOnlyList<TableBlockNode> Tables { get; init; } = [];
+    public MathExpressionNode? Math { get; init; }
+}
 public enum MarkdownInlineKind { Link, Image, Citation, Code, Math }
-public sealed record MarkdownInlineSpan(Location Location, MarkdownInlineKind Kind, string? Label = null, string? Destination = null);
+public sealed record MarkdownInlineSpan(Location Location, MarkdownInlineKind Kind, string? Label = null, string? Destination = null)
+{
+    public MathExpressionNode? Math { get; init; }
+}
 
 public sealed class MarkdownTokenizer(Tokenizer tokenizer)
 {
@@ -27,6 +35,7 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
         var opaque = new List<Location>();
         var blocks = new List<MarkdownBlockSpan>();
         var inlines = new List<MarkdownInlineSpan>();
+        var mappingDiagnostics = new List<ConversionDiagnostic>();
 
         Location? GetLocation(MarkdownSourceSpan? span, bool frontMatter = false)
         {
@@ -55,17 +64,77 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
             opaque.Add(location);
         }
 
+        MathExpressionNode? MapMath(MarkdownSourceSpan? contentSpan, Location outer, bool display)
+        {
+            var content = GetLocation(contentSpan);
+            if (content is null)
+            {
+                var raw = markdown[outer.Start..outer.End];
+                var delimiter = display ? "$$" : "$";
+                var opening = raw.IndexOf(delimiter, StringComparison.Ordinal);
+                var closing = raw.LastIndexOf(delimiter, StringComparison.Ordinal);
+                if (opening < 0 || closing < opening + delimiter.Length)
+                    return null;
+                content = new Location(outer.Start + opening + delimiter.Length, closing - opening - delimiter.Length);
+            }
+            return MathMapper.Map(markdown[content.Value.Start..content.Value.End], content.Value) with
+            {
+                Notation = display ? MathNotation.DisplayDollar : MathNotation.InlineDollar
+            };
+        }
+
+        MathExpressionNode? MapFencedMath(MarkdownSourceSpan? contentSpan, Location outer)
+        {
+            var raw = markdown[outer.Start..outer.End];
+            var firstBreak = raw.IndexOf('\n');
+            if (firstBreak < 0)
+                return null;
+            var opening = raw[..firstBreak].TrimStart();
+            var fence = opening.Length > 0 ? opening[0] : '\0';
+            var fenceLength = opening.TakeWhile(character => character == fence).Count();
+            var lineEnd = raw.Length;
+            while (lineEnd > firstBreak + 1 && raw[lineEnd - 1] is '\r' or '\n') lineEnd--;
+            var lastBreak = raw.LastIndexOf('\n', Math.Max(0, lineEnd - 1));
+            var closingStart = lastBreak + 1;
+            var closing = raw[closingStart..lineEnd].Trim();
+            var terminated = fence is '`' or '~' && fenceLength >= 3 && closingStart > firstBreak &&
+                closing.Length >= fenceLength && closing.All(character => character == fence);
+            var content = GetLocation(contentSpan);
+            if (content is null)
+            {
+                var contentEnd = terminated ? closingStart : raw.Length;
+                content = new Location(outer.Start + firstBreak + 1, contentEnd - firstBreak - 1);
+            }
+            var expression = MathMapper.Map(markdown[content.Value.Start..content.Value.End], content.Value) with
+            {
+                Notation = MathNotation.Fenced,
+                IsTerminated = terminated
+            };
+            return terminated ? expression : expression with
+            {
+                Diagnostics = expression.Diagnostics.Append(new MathDiagnostic("math-unterminated-delimiter", "Warning",
+                    "Math fence is not closed.", outer)).ToArray()
+            };
+        }
+
         foreach (var block in document.TopLevelBlocks)
         {
             if (block is not MarkdownObject root)
                 continue;
             if (block is not ParagraphBlock && GetLocation(root.SourceSpan, block is FrontMatterBlock) is { } location)
             {
+                var nestedTables = root.Descendants().OfType<TableBlock>()
+                    .Select(table => (Table: table, Location: GetLocation(table.SourceSpan))).ToArray();
+                if (nestedTables.Any(table => table.Location is null))
+                    mappingDiagnostics.Add(new ConversionDiagnostic("markdown-ast", "missing-table-span", "Warning",
+                        "A nested table has no source span and remains in its enclosing block.", location.ToString(), "Structure"));
                 var (kind, level, title, detail) = block switch
                 {
                     HeadingBlock heading => (MarkdownBlockKind.Heading, (int?)heading.Level, heading.Text, (string?)null),
                     CodeBlock code => (MarkdownBlockKind.Code, null, null, code.InfoString),
                     MathBlock => (MarkdownBlockKind.Math, null, null, null),
+                    SemanticFencedBlock math when math.SemanticKind.Equals("math", StringComparison.OrdinalIgnoreCase) =>
+                        (MarkdownBlockKind.Math, null, null, null),
                     TableBlock => (MarkdownBlockKind.Table, null, null, null),
                     ImageBlock image => (MarkdownBlockKind.Image, null, image.PlainAlt, image.Path),
                     QuoteBlock => (MarkdownBlockKind.Quote, null, null, null),
@@ -75,7 +144,22 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
                     HtmlRawBlock or HtmlCommentBlock => (MarkdownBlockKind.Html, null, null, null),
                     _ => (MarkdownBlockKind.Other, null, null, block.GetType().Name)
                 };
-                blocks.Add(new MarkdownBlockSpan(location, kind, level, title, detail));
+                blocks.Add(new MarkdownBlockSpan(location, kind, level, title, detail)
+                {
+                    Table = block is TableBlock table
+                        ? TableMapper.Map(table, location, markdown[location.Start..location.End], span => GetLocation(span))
+                        : null,
+                    Tables = nestedTables
+                        .Where(table => table.Location.HasValue)
+                        .Select(table => TableMapper.Map(table.Table, table.Location!.Value,
+                            markdown[table.Location.Value.Start..table.Location.Value.End], span => GetLocation(span))).ToArray(),
+                    Math = block switch
+                    {
+                        MathBlock math => MapMath(math.ContentSourceSpan, location, true),
+                        SemanticFencedBlock math when kind == MarkdownBlockKind.Math => MapFencedMath(math.ContentSourceSpan, location),
+                        _ => null
+                    }
+                });
             }
             foreach (var node in root.Descendants().Prepend(root))
             {
@@ -86,16 +170,29 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
                         LinkInline link => new MarkdownInlineSpan(inlineLocation, MarkdownInlineKind.Link, link.Text, link.Url),
                         ImageInline image => new MarkdownInlineSpan(inlineLocation, MarkdownInlineKind.Image, image.PlainAlt, image.Src),
                         CodeSpanInline => new MarkdownInlineSpan(inlineLocation, MarkdownInlineKind.Code),
-                        MathInline => new MarkdownInlineSpan(inlineLocation, MarkdownInlineKind.Math),
+                        MathInline math => new MarkdownInlineSpan(inlineLocation, MarkdownInlineKind.Math)
+                        {
+                            Math = MapMath(math.ContentSourceSpan, inlineLocation, math.IsDisplay)
+                        },
                         _ => null
                     };
                     if (inline is not null) inlines.Add(inline);
                 }
                 if (node is FrontMatterBlock)
                     AddSpan(node.SourceSpan, required: true, frontMatter: true);
-                else if (node is CodeBlock or CodeSpanInline or MathBlock or MathInline
+                else if (node is CodeBlock or CodeSpanInline or MathBlock or MathInline or SemanticFencedBlock
                     or HtmlRawBlock or HtmlCommentBlock or HtmlRawInline)
-                    AddSpan(node.SourceSpan, required: true);
+                {
+                    if (GetLocation(node.SourceSpan) is null && block is not ParagraphBlock and not HeadingBlock &&
+                        GetLocation(root.SourceSpan) is { } enclosing)
+                    {
+                        opaque.Add(enclosing);
+                        mappingDiagnostics.Add(new ConversionDiagnostic("markdown-ast", "missing-nested-span", "Warning",
+                            "Nested code or math has no source span and remains in its enclosing block.", enclosing.ToString(), "Structure"));
+                    }
+                    else
+                        AddSpan(node.SourceSpan, required: true);
+                }
                 else if (node is LinkInline link)
                     AddSpan(link.UrlSourceSpan, required: false);
                 else if (node is ImageInline image)
@@ -106,6 +203,41 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
         }
 
         AddCitations(markdown, opaque, inlines);
+        var occupied = opaque.OrderBy(span => span.Start).ToArray();
+        var scanStart = 0;
+        void FindLatexMath(int start, int end)
+        {
+            if (end <= start) return;
+            foreach (var math in MathMapper.FindDelimited(markdown[start..end], start))
+            {
+                var structureSource = math.Notation == MathNotation.Environment
+                    ? markdown[math.Location.Start..math.Location.End] : null;
+                var expression = MathMapper.Map(markdown[math.Content.Start..math.Content.End], math.Content, structureSource) with
+                {
+                    Notation = math.Notation,
+                    Environment = math.Environment
+                };
+                if (!math.IsTerminated)
+                    expression = expression with
+                    {
+                        IsTerminated = false,
+                        Diagnostics = expression.Diagnostics.Append(new MathDiagnostic("math-unterminated-delimiter", "Warning",
+                            "Math delimiter or environment is not closed.", math.Location)).ToArray()
+                    };
+                var overlapsBlock = blocks.Any(block => block.Location.Start < math.Location.End && math.Location.Start < block.Location.End);
+                if (math.Notation is MathNotation.DisplayBrackets or MathNotation.Environment && !overlapsBlock)
+                    blocks.Add(new MarkdownBlockSpan(math.Location, MarkdownBlockKind.Math) { Math = expression });
+                else
+                    inlines.Add(new MarkdownInlineSpan(math.Location, MarkdownInlineKind.Math) { Math = expression });
+                opaque.Add(math.Location);
+            }
+        }
+        foreach (var span in occupied)
+        {
+            if (span.Start > scanStart) FindLatexMath(scanStart, span.Start);
+            scanStart = Math.Max(scanStart, span.End);
+        }
+        FindLatexMath(scanStart, markdown.Length);
         var ordered = opaque.OrderBy(span => span.Start).ThenByDescending(span => span.Length);
         var merged = new List<Location>();
         foreach (var span in ordered)
@@ -143,7 +275,8 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
             inlines.Add(new MarkdownInlineSpan(location, MarkdownInlineKind.Citation));
             index = end;
         }
-        return new MarkdownTokenizationResult(tokens.AsReadOnly(), DocumentReader.ToDiagnostics("markdown-parse", report))
+        return new MarkdownTokenizationResult(tokens.AsReadOnly(),
+            DocumentReader.ToDiagnostics("markdown-parse", report).Concat(mappingDiagnostics).ToArray())
         {
             Blocks = blocks.ToArray(),
             Inlines = inlines.OrderBy(inline => inline.Location.Start).Distinct().ToArray()

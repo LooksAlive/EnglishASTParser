@@ -23,14 +23,34 @@ public sealed record DocumentNode(
 
 public sealed record ParagraphNode(Location Location, IReadOnlyList<SentenceNode> Sentences) : AstNode(Location);
 
-public sealed record HeadingNode(Location Location, int Level, string Text) : AstNode(Location);
+public sealed record HeadingNode(Location Location, int Level, string Text) : AstNode(Location)
+{
+    public IReadOnlyList<InlineNode> Inlines { get; init; } = [];
+}
 public sealed record SectionNode(Location Location, HeadingNode Heading, IReadOnlyList<AstNode> Contents) : AstNode(Location);
 public sealed record CodeBlockNode(Location Location, string Text, string? Info) : AstNode(Location);
-public sealed record MathBlockNode(Location Location, string Text) : AstNode(Location);
-public sealed record TableBlockNode(Location Location, string Text) : AstNode(Location);
+public sealed record MathBlockNode(Location Location, string Text) : AstNode(Location)
+{
+    public MathExpressionNode? Expression { get; init; }
+}
+public sealed record TableBlockNode(Location Location, string Text) : AstNode(Location)
+{
+    public IReadOnlyList<string?> Alignments { get; init; } = [];
+    public TableRowNode? Header { get; init; }
+    public IReadOnlyList<TableRowNode> Rows { get; init; } = [];
+    public int SkippedRows { get; init; }
+    public int SkippedColumns { get; init; }
+}
 public sealed record ImageBlockNode(Location Location, string Text, string? Alt, string? Destination) : AstNode(Location);
-public sealed record OtherBlockNode(Location Location, string Text, MarkdownBlockKind Kind, string? Detail) : AstNode(Location);
-public sealed record InlineNode(Location Location, MarkdownInlineKind Kind, string? Label, string? Destination) : AstNode(Location);
+public sealed record OtherBlockNode(Location Location, string Text, MarkdownBlockKind Kind, string? Detail) : AstNode(Location)
+{
+    public IReadOnlyList<InlineNode> Inlines { get; init; } = [];
+    public IReadOnlyList<TableBlockNode> Tables { get; init; } = [];
+}
+public sealed record InlineNode(Location Location, MarkdownInlineKind Kind, string? Label, string? Destination) : AstNode(Location)
+{
+    public MathExpressionNode? Math { get; init; }
+}
 
 public sealed record UnparsedTextNode(Location Location) : AstNode(Location);
 

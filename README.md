@@ -29,13 +29,16 @@ To read a file instead and optionally write diagnostics:
 dotnet run --project .\HIVE.csproj -- --input .\document.md --report .\failures.json
 ```
 
-`--input` supports UTF-8 `.txt`, `.md`/`.markdown`, `.html`/`.htm`, and `.tex`.
+`--input` supports UTF-8 `.txt`, `.md`/`.markdown`, `.rmd`/`.Rmd`, `.html`/`.htm`, and `.tex`.
 Without it, the bundled sentence list is used. `--report` is optional and
 requires a **new** file; existing files are never overwritten. Reports can
 contain source paths and input excerpts, so choose the destination accordingly.
 No report is written unless requested.
 
-Markdown is retained as supplied; plain text is treated as Markdown. HTML and
+Markdown and R Markdown are retained as supplied; plain text is treated as Markdown.
+R chunks and inline R code remain opaque and are never executed. Tables or math produced
+only by running R, knitr, or external tools are therefore not available until rendered into
+the input document. HTML and
 LaTeX are converted to Markdown using `OfficeIMO.Markdown.Html` and
 `OfficeIMO.Latex.Markdown`. The latter uses `OfficeIMO.Latex`'s bounded LaTeX
 profile: it does not compile TeX, execute commands, load packages or resolve
@@ -176,15 +179,30 @@ can overlap, for example in contractions or nested modifiers; use document token
 	directly under the document. Section locations extend to the next peer/ancestor heading or EOF.
 - `ParagraphNode` contains sentences. `CodeBlockNode`, `MathBlockNode`, `TableBlockNode`, and
 	`ImageBlockNode` preserve the block's original Markdown and source location. Code includes its
-	info string; images include alt text and destination where available. Tables and math are not
-	parsed into cells or mathematical expressions.
+	info string; images include alt text and destination where available.
+- `TableBlockNode` maps OfficeIMO's parsed pipe-table header, rows, cells, column and cell
+	alignments, row/column spans, and skipped-row/column counts. Each cell retains its Markdown;
+	cell and row locations are included when the Markdown library supplies source spans. Table-cell
+	math is attached to its cell. The whole table retains exact original source, including escapes.
+	Nested tables are mapped when source spans are available. If a nested table or its math lacks
+	a source span, the enclosing block remains intact and a `markdown-ast` warning reports the omission.
+- `MathExpressionNode` preserves source, notation and a source-located LaTeX syntax tree. A second
+	`Structure` tree represents common mathematical forms such as fractions, roots, scripts, large
+	operators and matrices. The structural parser does not expand macros, evaluate expressions,
+	or assign mathematical meaning to identifiers. Unsupported commands or malformed expressions
+	retain their syntax and report diagnostics; unknown-command detection is conservative and does
+	not guarantee semantic completeness. Structural nodes do not have individual source offsets;
+	use the lossless syntax tree for source mapping. `IsLossless` describes syntax coverage, not
+	mathematical correctness.
 - `OtherBlockNode` preserves recognized lists, quotations, thematic breaks, front matter, HTML,
 	and other non-paragraph blocks as source text with a kind. Their internal structure is not yet
 	analyzed. Structural recognition depends on source spans supplied by OfficeIMO.
 - `InlineNode` records source-backed links, images, numeric and Pandoc-style citations, inline code,
 	and inline math. Links and images include labels/destinations where available. Inline nodes are
-	available on the document and, when they start in prose, on their sentence. No link is fetched,
-	citation resolved, or code/math evaluated.
+	available on the document and in their sentence, heading or other containing block. Math is
+	recognized in `$...$`, `$$...$$`, `\(...\)`, `\[...\]`, supported LaTeX math environments,
+	and `math` fences. Math in code chunks is not interpreted. No link is fetched, citation resolved,
+	or code/math evaluated.
 - `UnparsedTextNode` is a UTF-16 source range, not a second copy of the input. When a sentence has
 	a recognizable initial clause followed by unsupported text, the sentence contains the action
 	followed by an unparsed continuation; otherwise it contains one unparsed range. `Understood`
@@ -214,10 +232,10 @@ substrings can still appear as number literals when a larger form is not recogni
 The following are not yet interpreted beyond the source-backed nodes above:
 
 - Structured list items, nested quotations, callouts, footnotes and definitions.
-- Table rows, cells, alignment, captions and merged cells.
+- Non-pipe Pandoc tables, raw HTML tables in `.Rmd`, rich table captions and generated R output.
 - Image captions, embedded media, figures and their cross-references.
 - Bibliography entries, citation targets, footnote targets and resolved links between sections.
-- Equations, symbols, mathematical operators and executable or language-specific code syntax.
+- Complete TeX macro expansion, symbolic algebra, equation solving and language-specific code syntax.
 - Times, time zones, durations, currencies, percentages, measurements and locale-aware dates/numbers.
 - Entity identity, cross-sentence references, document-level context and inferred semantic roles.
 

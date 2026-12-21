@@ -29,7 +29,10 @@ public sealed class Parser
 
         var paragraphs = new List<ParagraphNode>();
         var diagnostics = new List<ParseDiagnostic>();
-        var inlines = tokenization.Inlines.Select(inline => new InlineNode(inline.Location, inline.Kind, inline.Label, inline.Destination)).ToArray();
+        var inlines = tokenization.Inlines.Select(inline => new InlineNode(inline.Location, inline.Kind, inline.Label, inline.Destination)
+        {
+            Math = inline.Math
+        }).ToArray();
         var root = new List<object>();
         var sections = new Stack<SectionBuilder>();
         var tokenIndex = 0;
@@ -77,7 +80,12 @@ public sealed class Parser
             {
                 while (sections.Count > 0 && sections.Peek().Heading.Level >= level)
                     sections.Pop().End = block.Location.Start;
-                var section = new SectionBuilder(new HeadingNode(block.Location, level, block.Title ?? ""));
+                var heading = new HeadingNode(block.Location, level, block.Title ?? "")
+                {
+                    Inlines = inlines.Where(inline => inline.Location.Start >= block.Location.Start &&
+                        inline.Location.End <= block.Location.End).ToArray()
+                };
+                var section = new SectionBuilder(heading);
                 Current().Add(section);
                 sections.Push(section);
             }
@@ -87,10 +95,15 @@ public sealed class Parser
                 Current().Add(block.Kind switch
                 {
                     MarkdownBlockKind.Code => (AstNode)new CodeBlockNode(block.Location, blockText, block.Detail),
-                    MarkdownBlockKind.Math => new MathBlockNode(block.Location, blockText),
-                    MarkdownBlockKind.Table => new TableBlockNode(block.Location, blockText),
+                    MarkdownBlockKind.Math => new MathBlockNode(block.Location, blockText) { Expression = block.Math },
+                    MarkdownBlockKind.Table => TableMapper.AttachMath(block.Table ?? new TableBlockNode(block.Location, blockText), inlines),
                     MarkdownBlockKind.Image => new ImageBlockNode(block.Location, blockText, block.Title, block.Detail),
                     _ => new OtherBlockNode(block.Location, blockText, block.Kind, block.Detail)
+                    {
+                        Inlines = inlines.Where(inline => inline.Location.Start >= block.Location.Start &&
+                            inline.Location.End <= block.Location.End).ToArray(),
+                        Tables = block.Tables.Select(table => TableMapper.AttachMath(table, inlines)).ToArray()
+                    }
                 });
             }
             position = block.Location.End;

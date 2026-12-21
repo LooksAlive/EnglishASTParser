@@ -50,7 +50,38 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 json["kind"] = inline.Kind.ToString();
                 if (inline.Label is not null) json["label"] = inline.Label;
                 if (inline.Destination is not null) json["destination"] = inline.Destination;
+                if (inline.Math is not null) json["math"] = ConvertNode(inline.Math);
                 json["location"] = new JsonObject { ["start"] = inline.Location.Start, ["length"] = inline.Location.Length };
+                break;
+            case MathExpressionNode expression:
+                json["type"] = "MathExpression";
+                json["source"] = expression.Source;
+                json["notation"] = expression.Notation.ToString();
+                if (expression.Environment is not null) json["environment"] = expression.Environment;
+                json["isLossless"] = expression.IsLossless;
+                if (!expression.IsTerminated) json["isTerminated"] = false;
+                json["syntax"] = ConvertNode(expression.Syntax);
+                if (expression.Structure is not null) json["structure"] = ConvertMathStructure(expression.Structure);
+                if (expression.StructureDiagnostic is { } warning)
+                    json["structureDiagnostic"] = WithLocation(new JsonObject
+                    {
+                        ["code"] = warning.Code,
+                        ["severity"] = warning.Severity,
+                        ["message"] = warning.Message
+                    }, warning.Location);
+                if (expression.Diagnostics.Count > 0)
+                    json["diagnostics"] = Array(expression.Diagnostics, diagnostic => WithLocation(new JsonObject
+                    {
+                        ["code"] = diagnostic.Code,
+                        ["severity"] = diagnostic.Severity,
+                        ["message"] = diagnostic.Message
+                    }, diagnostic.Location));
+                break;
+            case MathSyntaxNode syntax:
+                json["kind"] = syntax.Kind;
+                json["text"] = syntax.Text;
+                if (syntax.Value is not null) json["value"] = syntax.Value;
+                if (syntax.Children.Count > 0) json["children"] = Array(syntax.Children, ConvertNode);
                 break;
             case NumberLiteralNode number:
                 json["type"] = "NumberLiteral";
@@ -77,6 +108,7 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 json["type"] = "Heading";
                 json["level"] = heading.Level;
                 json["text"] = heading.Text;
+                AddItems(json, "inlines", heading.Inlines);
                 break;
             case ParagraphNode paragraph:
                 json["type"] = "Paragraph";
@@ -90,10 +122,16 @@ public sealed class AstJson(AstJsonOptions? options = null)
             case MathBlockNode math:
                 json["type"] = "MathBlock";
                 json["text"] = math.Text;
+                if (math.Expression is not null) json["expression"] = ConvertNode(math.Expression);
                 break;
             case TableBlockNode table:
                 json["type"] = "TableBlock";
                 json["text"] = table.Text;
+                json["alignments"] = Array(table.Alignments, alignment => JsonValue.Create(alignment));
+                if (table.Header is not null) json["header"] = ConvertTableRow(table.Header);
+                json["rows"] = Array(table.Rows, ConvertTableRow);
+                if (table.SkippedRows > 0) json["skippedRows"] = table.SkippedRows;
+                if (table.SkippedColumns > 0) json["skippedColumns"] = table.SkippedColumns;
                 break;
             case ImageBlockNode image:
                 json["type"] = "ImageBlock";
@@ -106,6 +144,8 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 json["text"] = block.Text;
                 json["kind"] = block.Kind.ToString();
                 if (block.Detail is not null) json["detail"] = block.Detail;
+                AddItems(json, "inlines", block.Inlines);
+                AddItems(json, "tables", block.Tables);
                 break;
             case UnparsedTextNode:
                 json["type"] = "UnparsedText";
@@ -199,6 +239,43 @@ public sealed class AstJson(AstJsonOptions? options = null)
             ["kind"] = word.Kind.ToString()
         })
     }, token.Location);
+
+    private JsonObject ConvertTableRow(TableRowNode row)
+    {
+        var json = new JsonObject
+        {
+            ["isHeader"] = row.IsHeader,
+            ["cells"] = Array(row.Cells, cell =>
+            {
+                var cellJson = new JsonObject
+                {
+                    ["markdown"] = cell.Markdown,
+                    ["column"] = cell.Column,
+                    ["alignment"] = cell.Alignment,
+                    ["rowSpan"] = cell.RowSpan,
+                    ["columnSpan"] = cell.ColumnSpan
+                };
+                AddItems(cellJson, "math", cell.Math);
+                return cell.Location is { } location ? WithLocation(cellJson, location) : cellJson;
+            })
+        };
+        return row.Location is { } location ? WithLocation(json, location) : json;
+    }
+
+    private JsonObject ConvertMathStructure(MathStructureNode node)
+    {
+        var json = new JsonObject { ["kind"] = node.Kind };
+        if (node.Text is not null) json["text"] = node.Text;
+        if (node.Character is not null) json["character"] = node.Character;
+        if (node.SecondaryCharacter is not null) json["secondaryCharacter"] = node.SecondaryCharacter;
+        if (node.SeparatorCharacter is not null) json["separatorCharacter"] = node.SeparatorCharacter;
+        if (node.RowCount > 0) json["rowCount"] = node.RowCount;
+        if (node.ColumnCount > 0) json["columnCount"] = node.ColumnCount;
+        if (node.Children.Count > 0) json["children"] = Array(node.Children, ConvertMathStructure);
+        if (node.LowerLimit is not null) json["lowerLimit"] = ConvertMathStructure(node.LowerLimit);
+        if (node.UpperLimit is not null) json["upperLimit"] = ConvertMathStructure(node.UpperLimit);
+        return json;
+    }
 
     private void AddItems<T>(JsonObject json, string name, IReadOnlyList<T> items) where T : AstNode
     {

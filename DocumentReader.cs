@@ -21,11 +21,11 @@ public static class DocumentReader
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var extension = Path.GetExtension(path).ToLowerInvariant();
-        if (extension is not (".txt" or ".md" or ".markdown" or ".html" or ".htm" or ".tex"))
+        if (extension is not (".txt" or ".md" or ".markdown" or ".rmd" or ".html" or ".htm" or ".tex"))
             throw new NotSupportedException($"Unsupported document format '{extension}'.");
 
         var content = File.ReadAllText(path, new UTF8Encoding(false, true));
-        if (extension is ".txt" or ".md" or ".markdown")
+        if (extension is ".txt" or ".md" or ".markdown" or ".rmd")
             return new SourceDocument(content, path);
 
         if (extension == ".tex")

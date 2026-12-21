@@ -590,6 +590,285 @@ public sealed class PipelineTests
         Assert.Equal(math.Text, text.Substring(math.Location.Start, math.Location.Length));
     }
 
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void DocumentMapsMarkdownTableRowsCellsAndAlignment(string newline)
+    {
+        var text = string.Join(newline, ["| Name | Value |", "| :--- | ---: |", "| A\\|B | **2** |", "| C | $x^2$ |", ""]);
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var table = Assert.IsType<TableBlockNode>(Assert.Single(document.Contents));
+        Assert.Equal(text.TrimEnd('\r', '\n'), table.Text.TrimEnd('\r', '\n'));
+        Assert.Equal(2, table.Header?.Cells.Count);
+        Assert.Equal("Name", table.Header?.Cells[0].Markdown.Trim());
+        Assert.Equal(2, table.Rows.Count);
+        Assert.Contains("A", table.Rows[0].Cells[0].Markdown);
+        Assert.Contains("B", table.Rows[0].Cells[0].Markdown);
+        Assert.Contains("2", table.Rows[0].Cells[1].Markdown);
+        Assert.Equal(["Left", "Right"], table.Alignments);
+        Assert.NotNull(table.Rows[1].Cells[1].Location);
+        Assert.Contains(document.Inlines, inline => inline.Kind == MarkdownInlineKind.Math && inline.Math is not null);
+        var cellMath = Assert.Single(table.Rows[1].Cells[1].Math);
+        Assert.Equal("x^2", cellMath.Source);
+        Assert.Equal("x^2", text.Substring(cellMath.Location.Start, cellMath.Location.Length));
+        using var json = JsonDocument.Parse(AstJson.Serialize(document, new AstJsonOptions(IncludeLocations: true)));
+        var tableJson = json.RootElement.GetProperty("contents")[0];
+        Assert.Equal(2, tableJson.GetProperty("rows").GetArrayLength());
+        Assert.Equal("Name", tableJson.GetProperty("header").GetProperty("cells")[0].GetProperty("markdown").GetString()?.Trim());
+        Assert.Equal("x^2", tableJson.GetProperty("rows")[1].GetProperty("cells")[1].GetProperty("math")[0].GetProperty("source").GetString());
+    }
+
+    [Fact]
+    public void DocumentMapsInlineAndDisplayLatexSyntax()
+    {
+        const string text = "Value $\\frac{x^2}{y_1}$ here.\n\n$$\n\\alpha + \\sqrt{z}\n$$\n";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var inline = Assert.Single(document.Inlines, item => item.Kind == MarkdownInlineKind.Math);
+        var expression = Assert.IsType<MathExpressionNode>(inline.Math);
+        Assert.Equal(@"\frac{x^2}{y_1}", expression.Source);
+        Assert.True(expression.IsLossless);
+        Assert.Equal(expression.Source, text.Substring(expression.Location.Start, expression.Location.Length));
+        Assert.Contains(expression.Syntax.Children, node => node.Text.Contains(@"\frac"));
+        var display = Assert.IsType<MathBlockNode>(document.Contents[1]);
+        Assert.NotNull(display.Expression);
+        Assert.Contains(@"\sqrt{z}", display.Expression.Source);
+        Assert.Equal(display.Expression.Source, text.Substring(display.Expression.Location.Start, display.Expression.Location.Length));
+        using var json = JsonDocument.Parse(AstJson.Serialize(document, new AstJsonOptions(IncludeLocations: true)));
+        Assert.True(json.RootElement.GetProperty("contents")[1].GetProperty("expression").GetProperty("isLossless").GetBoolean());
+    }
+
+    [Theory]
+    [InlineData("Inline \\(x^2 + \\alpha\\) text.", false, "x^2 + \\alpha")]
+    [InlineData("\\[\n\\frac{x}{y}\n\\]", true, "\n\\frac{x}{y}")]
+    [InlineData("```math\n\\frac{x}{y}\n```", true, "\\frac{x}{y}")]
+    public void DocumentMapsAlternateLatexDelimiters(string text, bool display, string expected)
+    {
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var expression = display
+            ? Assert.IsType<MathBlockNode>(Assert.Single(document.Contents)).Expression
+            : Assert.Single(document.Inlines, inline => inline.Kind == MarkdownInlineKind.Math).Math;
+        Assert.NotNull(expression);
+        Assert.Equal(expected, expression.Source.TrimEnd('\r', '\n'));
+        Assert.Equal(expression.Source, text.Substring(expression.Location.Start, expression.Location.Length));
+    }
+
+    [Fact]
+    public void MathSyntaxPreservesNestedCommandsUnknownMacrosAndOffsets()
+    {
+        const string text = "Math $\\frac{a_1}{\\sqrt{x^2}} + \\unknown{z}$ end.";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var expression = Assert.Single(document.Inlines, inline => inline.Kind == MarkdownInlineKind.Math).Math!;
+        IEnumerable<MathSyntaxNode> Descendants(MathSyntaxNode node) =>
+            new[] { node }.Concat(node.Children.SelectMany(Descendants));
+        var syntax = Descendants(expression.Syntax).ToArray();
+        Assert.True(expression.IsLossless);
+        Assert.Contains(syntax, node => node.Kind == "Command" && node.Text.StartsWith(@"\frac"));
+        Assert.Contains(syntax, node => node.Kind == "Command" && node.Text.StartsWith(@"\sqrt"));
+        Assert.Contains(syntax, node => node.Kind == "Command" && node.Text.StartsWith(@"\unknown"));
+        Assert.Contains(syntax, node => node.Kind == "RequiredGroup");
+        Assert.All(syntax, node => Assert.Equal(node.Text, text.Substring(node.Location.Start, node.Location.Length)));
+        Assert.Null(expression.Structure);
+        Assert.Equal("math-unknown-command", expression.StructureDiagnostic?.Code);
+    }
+
+    [Fact]
+    public void MathSyntaxReportsMalformedGroupsWithoutLosingSource()
+    {
+        const string text = "Value $\\frac{x$ remains.";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var expression = Assert.Single(document.Inlines, inline => inline.Kind == MarkdownInlineKind.Math).Math!;
+        Assert.Equal(@"\frac{x", expression.Source);
+        Assert.NotEmpty(expression.Diagnostics);
+        Assert.Equal(expression.Source, text.Substring(expression.Location.Start, expression.Location.Length));
+    }
+
+    [Fact]
+    public void MathKeepsUnterminatedLatexDelimiterAndReportsIt()
+    {
+        const string text = "Value \\(x^2";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var expression = Assert.Single(document.Inlines, inline => inline.Kind == MarkdownInlineKind.Math).Math!;
+        Assert.False(expression.IsTerminated);
+        Assert.Contains(expression.Diagnostics, diagnostic => diagnostic.Code == "math-unterminated-delimiter");
+        Assert.Equal(expression.Source, text.Substring(expression.Location.Start, expression.Location.Length));
+    }
+
+    [Fact]
+    public void MathKeepsUnterminatedMathFenceContent()
+    {
+        const string text = "```math\nx + y\n";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var math = Assert.IsType<MathBlockNode>(Assert.Single(document.Contents));
+        var expression = Assert.IsType<MathExpressionNode>(math.Expression);
+        Assert.False(expression.IsTerminated);
+        Assert.Contains("x + y", expression.Source);
+        Assert.Equal(expression.Source, text.Substring(expression.Location.Start, expression.Location.Length));
+    }
+
+    [Fact]
+    public void MathMapsFractionRootAndScriptsToStructuredExpressions()
+    {
+        const string text = "Value $\\frac{x^2}{\\sqrt{y_1}}$.";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var expression = Assert.Single(document.Inlines, inline => inline.Kind == MarkdownInlineKind.Math).Math!;
+        Assert.NotNull(expression.Structure);
+        IEnumerable<MathStructureNode> Descendants(MathStructureNode node) =>
+            new[] { node }.Concat(node.Children.SelectMany(Descendants));
+        var nodes = Descendants(expression.Structure).ToArray();
+        Assert.Contains(nodes, node => node.Kind == "Fraction");
+        Assert.Contains(nodes, node => node.Kind == "Radical");
+        Assert.Contains(nodes, node => node.Kind == "Superscript");
+        Assert.Contains(nodes, node => node.Kind == "Subscript");
+        using var json = JsonDocument.Parse(AstJson.Serialize(document));
+        var inline = json.RootElement.GetProperty("contents")[0].GetProperty("sentences")[0].GetProperty("inlines")[0];
+        Assert.True(inline.GetProperty("math").TryGetProperty("structure", out _));
+    }
+
+    [Theory]
+    [InlineData("\\sum_{i=1}^{n} x_i", "Nary")]
+    [InlineData("\\begin{matrix} a & b \\\\ c & d \\end{matrix}", "Matrix")]
+    public void MathMapsOperatorsAndMatrices(string source, string expectedKind)
+    {
+        var text = "$" + source + "$";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var expression = Assert.Single(document.Inlines, inline => inline.Kind == MarkdownInlineKind.Math).Math!;
+        Assert.NotNull(expression.Structure);
+        IEnumerable<MathStructureNode> Descendants(MathStructureNode node) =>
+            new[] { node }.Concat(node.Children.SelectMany(Descendants));
+        Assert.Contains(Descendants(expression.Structure), node => node.Kind == expectedKind);
+    }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void DisplayMathAndCodeChunksPreserveOriginalOffsets(string newline)
+    {
+        var text = string.Join(newline, ["```{r}", "value <- '\\(not math\\)'", "```", "", "$$", "\\frac{x}{y}", "$$", ""]);
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        Assert.IsType<CodeBlockNode>(document.Contents[0]);
+        var math = Assert.IsType<MathBlockNode>(document.Contents[1]);
+        Assert.NotNull(math.Expression);
+        Assert.Equal(math.Expression.Source, text.Substring(math.Expression.Location.Start, math.Expression.Location.Length));
+        Assert.Empty(document.Inlines);
+    }
+
+    [Fact]
+    public void DocumentMapsLatexEquationEnvironment()
+    {
+        const string text = "\\begin{equation}\n\\frac{x}{y}=1\n\\end{equation}";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var block = Assert.IsType<MathBlockNode>(Assert.Single(document.Contents));
+        var expression = Assert.IsType<MathExpressionNode>(block.Expression);
+        Assert.Equal(MathNotation.Environment, expression.Notation);
+        Assert.Contains("equation", expression.Environment);
+        Assert.Equal(expression.Source, text.Substring(expression.Location.Start, expression.Location.Length));
+        Assert.Equal(text, block.Text);
+    }
+
+    [Theory]
+    [InlineData("  $$\n  x^2\n  $$\n")]
+    [InlineData("  $$\r\n  x^2\r\n  $$\r\n")]
+    public void IndentedDisplayMathKeepsCorrectContent(string text)
+    {
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var expression = Assert.IsType<MathBlockNode>(Assert.Single(document.Contents)).Expression!;
+        Assert.DoesNotContain("$", expression.Source);
+        Assert.Contains("x^2", expression.Source);
+        Assert.Equal(expression.Source, text.Substring(expression.Location.Start, expression.Location.Length));
+    }
+
+    [Fact]
+    public void EscapedLatexDelimitersAndCodeDoNotBecomeMath()
+    {
+        const string text = "Literal \\\\(x\\\\) and `\\(y\\)` and \\$5.";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        Assert.DoesNotContain(document.Inlines, inline => inline.Kind == MarkdownInlineKind.Math);
+    }
+
+    [Fact]
+    public void DocumentMapsMathInHeadingsAndLists()
+    {
+        const string text = "# Results $x^2$\n\n- Value $\\alpha$\n";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var section = Assert.IsType<SectionNode>(Assert.Single(document.Contents));
+        Assert.Equal("x^2", Assert.Single(section.Heading.Inlines).Math?.Source);
+        var list = Assert.IsType<OtherBlockNode>(Assert.Single(section.Contents));
+        Assert.Equal(@"\alpha", Assert.Single(list.Inlines).Math?.Source);
+        using var json = JsonDocument.Parse(AstJson.Serialize(document));
+        var sectionJson = json.RootElement.GetProperty("contents")[0];
+        Assert.Equal("x^2", sectionJson.GetProperty("heading").GetProperty("inlines")[0].GetProperty("math").GetProperty("source").GetString());
+        Assert.Equal(@"\alpha", sectionJson.GetProperty("contents")[0].GetProperty("inlines")[0].GetProperty("math").GetProperty("source").GetString());
+    }
+
+    [Fact]
+    public void DocumentPreservesNestedTableWithoutSourceSpan()
+    {
+        const string text = "> | Name | Value |\n> | --- | ---: |\n> | x | $x^2$ |\n";
+        var tokenization = new MarkdownTokenizer(Tokenizer.Value).Tokenize(text);
+        var document = new HIVE.Parser().Parse(tokenization);
+        var quote = Assert.IsType<OtherBlockNode>(Assert.Single(document.Contents));
+        Assert.Empty(quote.Tables);
+        Assert.Contains("$x^2$", quote.Text);
+        Assert.Equal(text, string.Concat(document.Tokens.Select(token => token.Text)));
+        Assert.Contains(tokenization.Diagnostics, diagnostic => diagnostic.Code == "missing-table-span");
+    }
+
+    [Fact]
+    public void UnknownMathEnvironmentDoesNotInventStructure()
+    {
+        const string text = "Value $\\begin{mystery}x\\end{mystery}$.";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var expression = Assert.Single(document.Inlines, inline => inline.Kind == MarkdownInlineKind.Math).Math!;
+        Assert.Equal(@"\begin{mystery}x\end{mystery}", expression.Source);
+        Assert.Null(expression.Structure);
+        Assert.NotNull(expression.StructureDiagnostic);
+    }
+
+    [Fact]
+    public void LatexDocumentConversionKeepsMathAndTableStructures()
+    {
+        const string text = "\\documentclass{article}\n\\begin{document}\nValue $x^2$.\n\\begin{tabular}{lr}\nName & Value \\\\\nA & 2 \\\\\n\\end{tabular}\n\\end{document}";
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.tex");
+        try
+        {
+            File.WriteAllText(path, text);
+            var source = DocumentReader.Read(path);
+            var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(source.Text));
+            Assert.Contains(document.Inlines, inline => inline.Math?.Source == "x^2");
+            Assert.Contains(document.Contents, node => node is TableBlockNode table && table.Rows.Count > 0);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void RMarkdownPipelineMapsTablesAndMathWithoutExecutingChunks()
+    {
+        const string text = "---\ntitle: Test\n---\n\n# Results\n\nInline $x^2$.\n\n| Result |\n| --- |\n| $\\alpha$ |\n\n```{r}\nstop('must not execute')\n```\n\n\\[\n\\frac{a}{b}\n\\]\n";
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.Rmd");
+        try
+        {
+            File.WriteAllText(path, text);
+            var source = DocumentReader.Read(path);
+            var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(source.Text));
+            Assert.Equal(text, document.Text);
+            var section = Assert.IsType<SectionNode>(document.Contents[1]);
+            var table = Assert.Single(section.Contents.OfType<TableBlockNode>());
+            var tableMath = Assert.Single(Assert.Single(table.Rows).Cells[0].Math);
+            Assert.Equal(@"\alpha", tableMath.Source);
+            Assert.NotNull(tableMath.Structure);
+            Assert.Contains(section.Contents, node => node is CodeBlockNode code && code.Text.Contains("stop('must not execute')"));
+            Assert.Contains(section.Contents, node => node is MathBlockNode math && math.Expression != null && math.Expression.Source.Contains(@"\frac{a}{b}"));
+            Assert.Contains(document.Inlines, inline => inline.Math?.Source == "x^2");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public void ParserReportsUnsupportedInlineMarkdownWithoutLosingTokens()
     {
@@ -607,6 +886,7 @@ public sealed class PipelineTests
     [Theory]
     [InlineData(".txt", "Text  \r\nnext")]
     [InlineData(".md", "# Heading\n\nHello **world** &amp; friends.")]
+    [InlineData(".rmd", "---\ntitle: Test\n---\n\n```{r}\nx <- 1\n```\n")]
     public void ReadsMarkdownAndPlainTextWithoutChangingSource(string extension, string source)
     {
         var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}{extension}");
