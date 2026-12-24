@@ -1,0 +1,21 @@
+[
+  { "text": "Birds fly.", "status": "Understood", "subject": "Birds", "action": "fly", "object": null },
+  { "text": "She reads a book.", "status": "Understood", "subject": "She", "action": "reads", "object": "a book" },
+  { "text": "A cat sleeps.", "status": "Understood", "subject": "A cat", "action": "sleeps", "object": null },
+  { "text": "The cat sleeps.", "status": "Understood", "subject": "The cat", "action": "sleeps", "object": null },
+  { "text": "Peter has one god.", "status": "Understood", "subject": "Peter", "action": "has", "object": "one god" },
+  { "text": "The cat has seen a dog.", "status": "Understood", "subject": "The cat", "action": "has seen", "object": "a dog" },
+  { "text": "Birds fly because of rain.", "status": "Understood", "subject": "Birds", "action": "fly", "object": null },
+  { "text": "She reads in the garden.", "status": "Understood", "subject": "She", "action": "reads", "object": null },
+  { "text": "In the garden, the children played.", "status": "Understood", "subject": "the children", "action": "played", "object": null },
+  { "text": "She reads while @ singing.", "status": "Partial", "subject": "She", "action": "reads", "object": null },
+  { "text": "She reads in.", "status": "Partial", "subject": "She", "action": "reads", "object": null },
+  { "text": "???", "status": "Unparsed", "subject": null, "action": null, "object": null },
+  { "text": "- Birds fly.\n- 42\n", "markdown": true, "targetSentence": "Birds fly.", "status": "Understood", "subject": "Birds", "action": "fly", "object": null },
+  { "text": "- She reads while @ singing.\n", "markdown": true, "targetSentence": "She reads while @ singing.", "status": "Partial", "subject": "She", "action": "reads", "object": null },
+  { "text": "| Item | Value |\n| --- | --- |\n| Birds fly. | 42 |\n", "markdown": true, "targetSentence": "Birds fly.", "status": "Understood", "subject": "Birds", "action": "fly", "object": null },
+  { "text": "- **Birds fly.**\n", "markdown": true, "targetSentence": "**Birds fly.**", "status": "Understood", "subject": "Birds", "action": "fly", "object": null },
+  { "text": "| Text |\n| --- |\n| *Cats sleep.* |\n", "markdown": true, "targetSentence": "*Cats sleep.*", "status": "Understood", "subject": "Cats", "action": "sleep", "object": null },
+  { "text": "She reads while singing.", "status": "Understood", "subject": "She", "action": "reads", "object": null },
+  { "text": "- She reads while singing.\n", "markdown": true, "targetSentence": "She reads while singing.", "status": "Understood", "subject": "She", "action": "reads", "object": null }
+]

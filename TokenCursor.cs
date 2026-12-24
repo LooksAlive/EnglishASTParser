@@ -1,6 +1,6 @@
 namespace HIVE;
 
-internal sealed class TokenCursor
+public sealed class TokenCursor
 {
     private readonly IReadOnlyList<Token> _tokens;
     private readonly List<int> _lookahead = [];
@@ -115,7 +115,7 @@ internal sealed class TokenCursor
         token.Text is "." or "..." or "!" or "?" or "\"" or "'" or "\u2019" or "\u201d" or ")" or "]" or "}";
 
     private static bool IsSkipped(Token token) =>
-        token.Kind == TokenKind.Whitespace || IsCitation(token) ||
+        token.Kind is TokenKind.Whitespace or TokenKind.Formatting || IsCitation(token) ||
         (token.Kind is TokenKind.Punctuation or TokenKind.Symbol &&
          token.Text is "\u201c" or "\u201d" or "\"" or "\u2018" or "\u2014" or "\u2013" or "--");
 

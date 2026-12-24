@@ -21,7 +21,9 @@ partial class Program
             int? limit = null;
             var rawWordNet = false;
             var rebuildWordNet = false;
+            var verboseDiagnostics = false;
             string? wordNetCachePath = null;
+            string? benchmarkPath = null;
             var jsonPath = "results.json";
             var jsonOptions = new AstJsonOptions();
             for (var i = 0; i < args.Length; i++)
@@ -44,14 +46,18 @@ partial class Program
                     rebuildWordNet = true;
                 else if (args[i] == "--wordnet-cache" && wordNetCachePath is null && i + 1 < args.Length)
                     wordNetCachePath = args[++i];
+                else if (args[i] == "--benchmark" && benchmarkPath is null && i + 1 < args.Length)
+                    benchmarkPath = args[++i];
                 else if (args[i] == "--json-out" && i + 1 < args.Length)
                     jsonPath = args[++i];
                 else if (args[i] == "--json-words")
                     jsonOptions = jsonOptions with { IncludeWords = true };
                 else if (args[i] == "--json-locations")
                     jsonOptions = jsonOptions with { IncludeLocations = true };
+                else if (args[i] == "--verbose-diagnostics")
+                    verboseDiagnostics = true;
                 else
-                    throw new ArgumentException("Usage: HIVE [--input <file> | --text <text> | --rmd <directory> | --corpus <directory>] [--limit <count>] [--wordnet-raw | --wordnet-rebuild] [--wordnet-cache <file>] [--report <new-json-file>] [--json-out <file>] [--json-words] [--json-locations]");
+                    throw new ArgumentException("Usage: HIVE [--input <file> | --text <text> | --rmd <directory> | --corpus <directory>] [--limit <count>] [--benchmark <file>] [--wordnet-raw | --wordnet-rebuild] [--wordnet-cache <file>] [--report <new-json-file>] [--json-out <file>] [--json-words] [--json-locations] [--verbose-diagnostics]");
             }
 
             if ((inputText is not null ? 1 : 0) + (inputPath is not null ? 1 : 0) + (rmdDirectory is not null ? 1 : 0) + (corpusDirectory is not null ? 1 : 0) > 1 ||
@@ -91,12 +97,18 @@ partial class Program
             var parser = new Parser();
             var failures = new List<DocumentFailures>();
             var passed = 0;
-            var failed = 0;
+            var partialDocuments = 0;
+            var unparsedDocuments = 0;
+            var noSentenceDocuments = 0;
+            var processingErrors = 0;
             var sentenceCount = 0;
             var understoodCount = 0;
             var partialCount = 0;
             var unmappedCount = 0;
+            var unparsedBlockCount = 0;
             var results = new JsonArray();
+            var analyzer = new CorpusAnalyzer();
+            var diagnosticCounts = new Dictionary<(string Stage, string Severity, string Code), int>();
 
             foreach (var document in documents)
             {
@@ -107,27 +119,41 @@ partial class Program
                     var result = parser.Parse(tokenization);
                     var sentences = result.Sentences.ToArray();
                     var unmapped = DocumentCoverage.Unmapped(result);
-                    var success = IsSuccessful(sentences, documentMode) && (!documentMode || unmapped.Count == 0);
-                    if (success) passed++; else failed++;
+                    var unparsedBlocks = DocumentCoverage.UnparsedBlocks(result);
+                    var coverage = DocumentCoverage.Classify(sentences, documentMode, unmapped.Count, unparsedBlocks.Count);
+                    var success = coverage == DocumentCoverageStatus.Full;
+                    if (success) passed++;
+                    else if (coverage == DocumentCoverageStatus.Partial) partialDocuments++;
+                    else if (coverage == DocumentCoverageStatus.Unparsed) unparsedDocuments++;
+                    else noSentenceDocuments++;
                     sentenceCount += sentences.Length;
                     understoodCount += sentences.Count(sentence => sentence.Understood);
                     partialCount += sentences.Count(sentence => sentence.Status == SentenceParseStatus.Partial);
                     unmappedCount += unmapped.Count;
+                    unparsedBlockCount += unparsedBlocks.Count;
                     var notices = source.ConversionDiagnostics.Concat(tokenization.Diagnostics).ToArray();
                     var item = new JsonObject
                     {
                         ["source"] = source.Reference,
                         ["passed"] = success,
+                        ["coverageStatus"] = coverage.ToString(),
                         ["unmappedCount"] = unmapped.Count,
+                        ["unparsedBlockCount"] = unparsedBlocks.Count,
                         ["document"] = new AstJson(jsonOptions).Convert(result)
                     };
                     if (notices.Length > 0)
                         item["conversionDiagnostics"] = JsonSerializer.SerializeToNode(notices,
                             new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
                     results.Add(item);
+                    analyzer.Observe(result, source.Reference);
                     foreach (var notice in notices)
-                        Console.Error.WriteLine($"{notice.Stage} {notice.Severity} {notice.Code}: {notice.Message}" +
-                            (notice.SourceLocation is null ? "" : $" ({notice.SourceLocation})"));
+                    {
+                        var key = (notice.Stage, notice.Severity, notice.Code);
+                        diagnosticCounts[key] = diagnosticCounts.GetValueOrDefault(key) + 1;
+                        if (verboseDiagnostics)
+                            Console.Error.WriteLine($"{source.Reference ?? "<text>"}: {notice.Stage} {notice.Severity} {notice.Code}: {notice.Message}" +
+                                (notice.SourceLocation is null ? "" : $" ({notice.SourceLocation})"));
+                    }
                     failures.Add(new DocumentFailures(source.Reference, result.Diagnostics)
                     {
                         ConversionDiagnostics = notices
@@ -135,7 +161,7 @@ partial class Program
                 }
                 catch (Exception exception) when (documentMode && exception is IOException or ArgumentException or FormatException or NotSupportedException)
                 {
-                    failed++;
+                    processingErrors++;
                     results.Add(new JsonObject { ["source"] = document.Reference, ["passed"] = false, ["error"] = exception.Message });
                     failures.Add(new DocumentFailures(document.Reference, [])
                     {
@@ -145,10 +171,57 @@ partial class Program
                 }
             }
             Console.WriteLine($"\nInput items: {documents.Length}");
-            Console.WriteLine($"Passed: {passed} ({100.0 * passed / documents.Length:F1}%)");
-            Console.WriteLine($"Failed: {failed} ({100.0 * failed / documents.Length:F1}%)");
-            Console.WriteLine($"Sentences: {sentenceCount}, understood: {understoodCount}, partial: {partialCount}");
+            var assessed = passed + partialDocuments + unparsedDocuments;
+            Console.WriteLine($"Documents with detected sentences: {assessed}; fully covered (strict): {passed}" +
+                (assessed > 0 ? $" ({100.0 * passed / assessed:F1}%)" : ""));
+            Console.WriteLine($"Documents needing review: partial {partialDocuments}, unparsed {unparsedDocuments}; " +
+                $"no detected sentences: {noSentenceDocuments}; processing errors: {processingErrors}");
+            var unparsedSentences = sentenceCount - understoodCount - partialCount;
+            Console.WriteLine($"Sentences: {sentenceCount}, understood: {understoodCount}, partial: {partialCount}, unparsed: {unparsedSentences}" +
+                (sentenceCount > 0 ? $" (understood {100.0 * understoodCount / sentenceCount:F1}%, partial {100.0 * partialCount / sentenceCount:F1}%)" : ""));
+            Console.WriteLine("Coverage is heuristic, not a correctness score.");
             Console.WriteLine($"Unmapped tables/math: {unmappedCount}");
+            Console.WriteLine($"Unparsed block ranges: {unparsedBlockCount}");
+            var analysis = analyzer.Complete();
+            Console.WriteLine($"Analyzed documents: {analysis.Documents}/{documents.Length}, tokens: {analysis.Tokens}, unknown-word tokens: {analysis.UnknownTokens}");
+            Console.WriteLine($"Unknown-word analysis: {analysis.UnknownTokens - analysis.FilteredUnknownTokens} retained, {analysis.FilteredUnknownTokens} filtered" +
+                (analysis.FilteredReasons.Count > 0 ? $" ({string.Join(", ", analysis.FilteredReasons.Select(item => $"{item.Value}: {item.Count}"))})" : ""));
+            Console.WriteLine($"Entity mentions: {analysis.EntityMentions}");
+            if (analysis.GrammarStructures.Count > 0)
+                Console.WriteLine("Grammar structures: " + string.Join(", ", analysis.GrammarStructures.Select(item => $"{item.Value} ({item.Count})")));
+            if (analysis.UnknownWords.Count > 0)
+            {
+                Console.WriteLine("Frequent unknown words (occurrences, documents, shape):");
+                foreach (var word in analysis.UnknownWords)
+                    Console.WriteLine($"  {word.Text}: {word.Count}, {word.Documents} docs, {word.Category}" +
+                        (word.Examples.FirstOrDefault() is { } example ? $" | {example.Source ?? "<text>"}: {example.Text}" : ""));
+            }
+            if (analysis.UnknownCategories.Count > 0)
+                Console.WriteLine("Unknown word shapes: " + string.Join(", ", analysis.UnknownCategories.Select(item => $"{item.Value} ({item.Count})")));
+            if (analysis.SpellingClusters.Count > 0)
+            {
+                Console.WriteLine("Similar observed spellings (one-edit hints, not corrections):");
+                foreach (var cluster in analysis.SpellingClusters)
+                    Console.WriteLine("  " + string.Join(", ", cluster.Variants.Select(item => $"{item.Value} ({item.Count})")));
+            }
+            PrintPatterns("Repeated unknown sequences", analysis.UnknownSequences);
+            PrintPatterns("Repeated unparsed token patterns", analysis.UnparsedPatterns);
+            if (analysis.UnparsedStarts.Count > 0)
+                Console.WriteLine("Frequent unparsed starts: " + string.Join(", ", analysis.UnparsedStarts.Select(item => $"{item.Value} ({item.Count})")));
+            if (diagnosticCounts.Count > 0)
+            {
+                Console.WriteLine("Conversion diagnostics (top groups; full details in results JSON):");
+                foreach (var entry in diagnosticCounts.OrderByDescending(item => item.Value).ThenBy(item => item.Key.Stage, StringComparer.Ordinal)
+                    .ThenBy(item => item.Key.Code, StringComparer.Ordinal).Take(10))
+                    Console.WriteLine($"  {entry.Key.Stage} {entry.Key.Severity} {entry.Key.Code}: {entry.Value}");
+            }
+            if (benchmarkPath is not null)
+            {
+                var benchmark = CorrectnessBenchmark.Evaluate(CorrectnessBenchmark.Read(benchmarkPath), tokenizer);
+                Console.WriteLine($"Hand-labeled grammar benchmark: {benchmark.Matches}/{benchmark.Cases.Count} selected-field matches");
+                foreach (var failure in benchmark.Cases.Where(item => !item.Matches))
+                    Console.WriteLine($"  {failure.Text}: {string.Join(" ", failure.Differences)}");
+            }
             File.WriteAllText(jsonPath, results.ToJsonString(new JsonSerializerOptions { WriteIndented = true, MaxDepth = 1024 }), new UTF8Encoding(false));
             Console.WriteLine($"Results JSON: {Path.GetFullPath(jsonPath)}");
             if (reportPath is not null)
@@ -161,6 +234,15 @@ partial class Program
             Console.Error.WriteLine($"Cannot process input: {exception.Message}");
             return 1;
         }
+    }
+
+    private static void PrintPatterns(string title, IReadOnlyList<PatternSummary> patterns)
+    {
+        if (patterns.Count == 0) return;
+        Console.WriteLine(title + " (occurrences, documents):");
+        foreach (var pattern in patterns)
+            Console.WriteLine($"  {pattern.Pattern}: {pattern.Count}, {pattern.Documents} docs" +
+                (pattern.Example is { } example ? $" | {example.Source ?? "<text>"}: {example.Text}" : ""));
     }
 
     internal static string[] FindRmdFiles(string directory, int? limit = null)
@@ -182,7 +264,7 @@ partial class Program
     }
 
     internal static bool IsSuccessful(IReadOnlyList<SentenceNode> sentences, bool documentMode) =>
-        documentMode ? sentences.All(sentence => sentence.Understood) : sentences.Count == 1 && sentences[0].Understood;
+        sentences.Count > 0 && (documentMode ? sentences.All(sentence => sentence.Understood) : sentences.Count == 1 && sentences[0].Understood);
 
     private static SourceDocument[] ReadSentences()
     {

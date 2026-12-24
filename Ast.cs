@@ -15,11 +15,13 @@ public sealed record DocumentNode(
     string Text, IReadOnlyList<ParagraphNode> Paragraphs, IReadOnlyList<ParseDiagnostic> Diagnostics)
     : AstNode(new Location(0, Text.Length))
 {
-    public IEnumerable<SentenceNode> Sentences => Paragraphs.SelectMany(paragraph => paragraph.Sentences);
+    public IEnumerable<SentenceNode> Sentences => Contents.Count > 0
+        ? DocumentTraversal.Sentences(Contents) : Paragraphs.SelectMany(paragraph => paragraph.Sentences);
     public IReadOnlyList<AstNode> Contents { get; init; } = [];
     public IReadOnlyList<Token> Tokens { get; init; } = [];
     public IReadOnlyList<InlineNode> Inlines { get; init; } = [];
     public IReadOnlyList<MathUnmappedNode> UnmappedMath { get; init; } = [];
+    public IReadOnlyList<EntityExpressionNode> Entities { get; init; } = [];
 }
 
 public sealed record ParagraphNode(Location Location, IReadOnlyList<SentenceNode> Sentences) : AstNode(Location);
@@ -42,8 +44,10 @@ public sealed record TableBlockNode(Location Location, string Text) : AstNode(Lo
     public IReadOnlyList<TableRowNode> Rows { get; init; } = [];
     public int SkippedRows { get; init; }
     public int SkippedColumns { get; init; }
-    public TableUnmappedNode? Unmapped => SkippedRows > 0 || SkippedColumns > 0
-        ? new TableUnmappedNode(Location, Text, "Table rows or columns were skipped.", false) : null;
+    public TableUnmappedNode? Unmapped => SkippedRows > 0 || SkippedColumns > 0 ||
+        (Header is not null && Header.Cells.Any(cell => cell.UnparsedReason is not null)) ||
+        Rows.SelectMany(row => row.Cells).Any(cell => cell.UnparsedReason is not null)
+        ? new TableUnmappedNode(Location, Text, "Table rows, columns, or cell source spans could not be mapped.", false) : null;
 }
 public sealed record TableUnmappedNode(Location Location, string Text, string Reason, bool IncludesEnclosingBlock) : AstNode(Location);
 public sealed record MathUnmappedNode(Location Location, string Text, string Reason, bool IncludesEnclosingBlock = false) : AstNode(Location);
@@ -55,6 +59,13 @@ public sealed record OtherBlockNode(Location Location, string Text, MarkdownBloc
     public IReadOnlyList<InlineNode> Inlines { get; init; } = [];
     public IReadOnlyList<TableBlockNode> Tables { get; init; } = [];
     public IReadOnlyList<TableUnmappedNode> UnmappedTables { get; init; } = [];
+    public IReadOnlyList<AssociationNode> Associations { get; init; } = [];
+    public IReadOnlyList<ListItemNode> Items { get; init; } = [];
+    public IReadOnlyList<UnparsedTextNode> Unparsed { get; init; } = [];
+}
+public sealed record ListItemNode(Location Location, int Level, bool IsTask, bool Checked,
+    IReadOnlyList<SentenceNode> Sentences, IReadOnlyList<AstNode> Unparsed) : AstNode(Location)
+{
     public IReadOnlyList<AssociationNode> Associations { get; init; } = [];
 }
 public sealed record InlineNode(Location Location, MarkdownInlineKind Kind, string? Label, string? Destination) : AstNode(Location)
@@ -69,6 +80,7 @@ public sealed record AssociationNode(Location Location, InlineNode Link, Token S
     : AstNode(Location)
 {
     public string Description => string.Concat(DescriptionTokens.Select(token => token.Text));
+    public IReadOnlyList<SentenceNode> DescriptionSentences { get; init; } = [];
 }
 
 public abstract record LiteralNode(Location Location, string Text) : AstNode(Location);
@@ -89,7 +101,8 @@ public sealed record SentenceNode(
 {
     public string Text => string.Concat(Tokens.Select(token => token.Text));
     public SentenceParseStatus Status => Understood ? SentenceParseStatus.Understood :
-        Nodes.Any(node => node is not UnparsedTextNode) || Associations.Count > 0 ? SentenceParseStatus.Partial : SentenceParseStatus.Unparsed;
+        Nodes.Any(node => node is not UnparsedTextNode) || Associations.Count > 0 || Literals.Count > 0 ||
+        Inlines.Any(inline => inline.Math is not null) ? SentenceParseStatus.Partial : SentenceParseStatus.Unparsed;
     public IReadOnlyList<LiteralNode> Literals { get; init; } = [];
     public IReadOnlyList<InlineNode> Inlines { get; init; } = [];
     public IReadOnlyList<AssociationNode> Associations { get; init; } = [];
@@ -104,6 +117,8 @@ public sealed record EntityExpressionNode(Location Location, IReadOnlyList<Token
     public IReadOnlyList<PrepositionalModifierNode> Modifiers { get; init; } = [];
     public IReadOnlyList<EntityExpressionNode> Conjuncts { get; init; } = [];
     public Token? Conjunction { get; init; }
+    public int MentionId { get; internal set; }
+    public IReadOnlyList<EntityExpressionNode> CandidateAntecedents { get; internal set; } = [];
 }
 
 public sealed record ActionExpressionNode(Location Location, IReadOnlyList<Token> Tokens, Token? Head)
@@ -135,6 +150,7 @@ public sealed record ActionArgumentNode(Location Location, ArgumentRole Role, En
 public sealed record PrepositionalModifierNode(Location Location, Token Preposition, EntityExpressionNode Object) : AstNode(Location)
 {
     public Token? Conjunction { get; init; }
+    public Token? LeadingMarker { get; init; }
 }
 public sealed record AdverbialExpressionNode(Location Location, IReadOnlyList<Token> Tokens,
     PrepositionalModifierNode? Phrase, SubordinateActionNode? Clause) : AstNode(Location);
@@ -144,7 +160,10 @@ public sealed record InfinitiveExpressionNode(Location Location, Token Marker, A
     public Token? Conjunction { get; init; }
 }
 public sealed record SubordinateActionNode(Location Location, Token Marker, SubordinateKind Kind, ActionStatementNode Statement)
-    : AstNode(Location);
+    : AstNode(Location)
+{
+    public bool SharesSubject { get; init; }
+}
 public sealed record CoordinatedActionNode(Location Location, Token Conjunction, ActionStatementNode Statement, bool SharesSubject)
     : AstNode(Location);
 public sealed record FragmentExpressionNode(Location Location, EntityExpressionNode Head,

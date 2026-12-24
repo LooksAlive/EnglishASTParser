@@ -8,7 +8,8 @@ public enum TokenKind
     Punctuation,
     Symbol,
     Whitespace,
-    Opaque
+    Opaque,
+    Formatting
 }
 
 // Offsets are UTF-16 indices into the original input; End is exclusive.

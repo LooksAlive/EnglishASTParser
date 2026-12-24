@@ -1,12 +1,12 @@
 namespace HIVE;
 
-internal abstract record SyntaxNode(Location Location);
+public abstract record SyntaxNode(Location Location);
 
-internal sealed record GrammarDocument(Location Location, IReadOnlyList<GrammarParagraph> Paragraphs) : SyntaxNode(Location);
+public sealed record GrammarDocument(Location Location, IReadOnlyList<GrammarParagraph> Paragraphs) : SyntaxNode(Location);
 
-internal sealed record GrammarParagraph(Location Location, IReadOnlyList<GrammarSentence> Sentences) : SyntaxNode(Location);
+public sealed record GrammarParagraph(Location Location, IReadOnlyList<GrammarSentence> Sentences) : SyntaxNode(Location);
 
-internal sealed record GrammarSentence(Location Location, IReadOnlyList<Token> Tokens) : SyntaxNode(Location)
+public sealed record GrammarSentence(Location Location, IReadOnlyList<Token> Tokens) : SyntaxNode(Location)
 {
     public ClauseNode? Clause { get; init; }
     public IReadOnlyList<CoordinatedClauseNode> Coordinations { get; init; } = [];
@@ -17,22 +17,22 @@ internal sealed record GrammarSentence(Location Location, IReadOnlyList<Token> T
     public IReadOnlyList<GrammarRecovery> Recoveries { get; init; } = [];
 }
 
-internal sealed record GrammarRecovery(SentenceParse? Parsed, Location? UnparsedLocation);
+public sealed record GrammarRecovery(SentenceParse? Parsed, Location? UnparsedLocation);
 
 // A verbless sentence such as a heading ("Introduction.") or a title ("Reason for discrimination.").
-internal sealed record FragmentNode(Location Location, NounPhraseNode Head) : SyntaxNode(Location)
+public sealed record FragmentNode(Location Location, NounPhraseNode Head) : SyntaxNode(Location)
 {
     public IReadOnlyList<PrepositionalPhraseNode> Modifiers { get; init; } = [];
     public IReadOnlyList<NounPhraseNode> Appositions { get; init; } = [];
 }
 
-internal sealed record AdverbialNode(Location Location, IReadOnlyList<Token> Tokens, PrepositionalPhraseNode? Phrase)
+public sealed record AdverbialNode(Location Location, IReadOnlyList<Token> Tokens, PrepositionalPhraseNode? Phrase)
     : SyntaxNode(Location)
 {
     public SubordinateClauseNode? Clause { get; init; }
 }
 
-internal enum GrammaticalRole
+public enum GrammaticalRole
 {
     Subject,
     DirectObject,
@@ -42,9 +42,9 @@ internal enum GrammaticalRole
 }
 
 // A noun phrase together with the role it plays for the clause's verb.
-internal sealed record ArgumentNode(Location Location, GrammaticalRole Role, NounPhraseNode Value) : SyntaxNode(Location);
+public sealed record ArgumentNode(Location Location, GrammaticalRole Role, NounPhraseNode Value) : SyntaxNode(Location);
 
-internal enum SubordinationType
+public enum SubordinationType
 {
     Content,
     Relative,
@@ -52,7 +52,7 @@ internal enum SubordinationType
     Interrogative
 }
 
-internal sealed record ClauseNode(
+public sealed record ClauseNode(
     Location Location, NounPhraseNode Subject, VerbPhraseNode Verb, NounPhraseNode? Object)
     : SyntaxNode(Location)
 {
@@ -73,30 +73,32 @@ internal sealed record ClauseNode(
     public SubordinateClauseNode? Subordinate => Subordinates.Count > 0 ? Subordinates[0] : null;
 }
 
-internal sealed record InfinitiveNode(Location Location, Token Marker, VerbPhraseNode Verb, NounPhraseNode? Object) : SyntaxNode(Location)
+public sealed record InfinitiveNode(Location Location, Token Marker, VerbPhraseNode Verb, NounPhraseNode? Object) : SyntaxNode(Location)
 {
     public IReadOnlyList<PrepositionalPhraseNode> Modifiers { get; init; } = [];
     public Token? Conjunction { get; init; }
 }
 
-internal sealed record CoordinatedClauseNode(Token Conjunction, ClauseNode Clause)
+public sealed record CoordinatedClauseNode(Token Conjunction, ClauseNode Clause)
     : SyntaxNode(new Location(Conjunction.Location.Start, Clause.Location.End - Conjunction.Location.Start));
 
-internal sealed record PrepositionalPhraseNode(Location Location, Token Preposition, NounPhraseNode Object) : SyntaxNode(Location)
+public sealed record PrepositionalPhraseNode(Location Location, Token Preposition, NounPhraseNode Object) : SyntaxNode(Location)
 {
     public Token? Conjunction { get; init; }
+    public Token? LeadingMarker { get; init; }
 }
 
-internal sealed record SubordinateClauseNode(Token Conjunction, ClauseNode Clause)
+public sealed record SubordinateClauseNode(Token Conjunction, ClauseNode Clause)
     : SyntaxNode(new Location(Conjunction.Location.Start, Clause.Location.End - Conjunction.Location.Start))
 {
     public Token Marker => Conjunction;
     public SubordinationType Type { get; init; } = SubordinationType.Adverbial;
+    public bool SharesSubject { get; init; }
 }
 
 // "The large red car near the building": Head = car, Determiners = [The], Adjectives = [large, red],
 // Modifiers = [near the building]. Lists ("a, b and c") put the first item here and the rest in Conjuncts.
-internal sealed record NounPhraseNode(Location Location, IReadOnlyList<Token> Tokens) : SyntaxNode(Location)
+public sealed record NounPhraseNode(Location Location, IReadOnlyList<Token> Tokens) : SyntaxNode(Location)
 {
     public IReadOnlyList<PrepositionalPhraseNode> Modifiers { get; init; } = [];
     public Token? Head { get; init; }
@@ -107,11 +109,11 @@ internal sealed record NounPhraseNode(Location Location, IReadOnlyList<Token> To
 }
 
 // The head is the last verb-capable token; auxiliaries and adverbs around it stay in Tokens ("has not been waiting").
-internal sealed record VerbPhraseNode(Location Location, IReadOnlyList<Token> Tokens) : SyntaxNode(Location)
+public sealed record VerbPhraseNode(Location Location, IReadOnlyList<Token> Tokens) : SyntaxNode(Location)
 {
     public Token? Head => Tokens.LastOrDefault(token => TokenCursor.HasKind(token, WordKind.Verb)) ?? Tokens.LastOrDefault();
     public IReadOnlyList<Token> Auxiliaries =>
         Head is { } head ? Tokens.TakeWhile(token => token != head).Where(token => TokenCursor.IsAuxiliary(token)).ToArray() : [];
 }
 
-internal sealed record GrammarResult(GrammarDocument Document, IReadOnlyList<ParseDiagnostic> Diagnostics);
+public sealed record GrammarResult(GrammarDocument Document, IReadOnlyList<ParseDiagnostic> Diagnostics);

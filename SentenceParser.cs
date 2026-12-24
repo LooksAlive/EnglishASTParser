@@ -1,10 +1,10 @@
 namespace HIVE;
 
-internal sealed record SentenceParse(
+public sealed record SentenceParse(
     ClauseNode? Clause, IReadOnlyList<CoordinatedClauseNode> Coordinations, FragmentNode? Fragment = null,
     Location? UnparsedLocation = null);
 
-internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
+public sealed class SentenceParser(IReadOnlyList<Token> tokens)
 {
     private const int MaxClauseDepth = 128;
     // Backtracking can revisit the same tokens; the budget keeps pathological sentences from running away.
@@ -163,6 +163,20 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
                 continue;
             }
 
+            if (token.Text.Equals("because", StringComparison.OrdinalIgnoreCase) &&
+                _cursor.PeekNext() is { } nextPreposition && nextPreposition.Text.Equals("of", StringComparison.OrdinalIgnoreCase) &&
+                PreviewNounPhrase(2, stopAtVerb: false, out _))
+            {
+                _cursor.Consume();
+                var phrase = ParsePrepositionalPhrase(stopAtVerb: false)!;
+                modifiers.Add(phrase with
+                {
+                    Location = new Location(token.Location.Start, phrase.Location.End - token.Location.Start),
+                    LeadingMarker = token
+                });
+                continue;
+            }
+
             if (IsSubordinator(token) && CanStartSubordinate())
             {
                 if (TryParseSubordinate(depth) is { } subordinate)
@@ -308,6 +322,7 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
     private bool CanStartSubordinate()
     {
         if (_cursor.Current is not { } marker) return false;
+        if (IsReducedAdverbial(marker, _cursor.PeekNext())) return true;
         if (RelativePronouns.Contains(marker.Text) && _cursor.PeekNext() is { } verb && TokenCursor.HasKind(verb, WordKind.Verb))
             return true;
         return PreviewNounPhrase(1, stopAtVerb: true, out var afterSubject) &&
@@ -325,7 +340,13 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
 
         ClauseNode? nested;
         var markerIsSubject = false;
-        if (RelativePronouns.Contains(conjunction.Text) && _cursor.Current is { } verb &&
+        var sharesSubject = IsReducedAdverbial(conjunction, _cursor.Current);
+        if (sharesSubject && _cursor.Current is { } reducedVerb)
+        {
+            var subject = new NounPhraseNode(new Location(reducedVerb.Location.Start, 0), []);
+            nested = ParsePredicate(_cursor.Position, [], subject, depth + 1);
+        }
+        else if (RelativePronouns.Contains(conjunction.Text) && _cursor.Current is { } verb &&
             TokenCursor.HasKind(verb, WordKind.Verb))
         {
             var subject = NounPhraseAnalyzer.Analyze(new NounPhraseNode(conjunction.Location, [conjunction]));
@@ -338,8 +359,16 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
         }
         return nested is null
             ? null
-            : new SubordinateClauseNode(conjunction, nested) { Type = ClassifySubordinate(conjunction, markerIsSubject) };
+            : new SubordinateClauseNode(conjunction, nested)
+            {
+                Type = sharesSubject ? SubordinationType.Adverbial : ClassifySubordinate(conjunction, markerIsSubject),
+                SharesSubject = sharesSubject
+            };
     }
+
+    private static bool IsReducedAdverbial(Token marker, Token? verb) =>
+        marker.Text.ToLowerInvariant() is "while" or "when" && verb is not null &&
+        verb.Text.EndsWith("ing", StringComparison.OrdinalIgnoreCase) && TokenCursor.HasKind(verb, WordKind.Verb);
 
     private static SubordinationType ClassifySubordinate(Token marker, bool markerIsSubject) =>
         marker.Text.ToLowerInvariant() switch
@@ -491,7 +520,7 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
             var modifierAdverb = TokenCursor.HasKind(token, WordKind.Adverb) && LookAhead(offset + 1) is { } adjective &&
                 TokenCursor.HasKind(adjective, WordKind.Adjective);
             if (!TokenCursor.IsNominal(token) && !modifierAdverb) break;
-            hasHead |= TokenCursor.IsNominalHead(token);
+            hasHead |= IsNounPhraseHead(token);
             afterNoun = (TokenCursor.HasKind(token, WordKind.Noun) || TokenCursor.HasKind(token, WordKind.Pronoun)) &&
                         !TokenCursor.HasKind(token, WordKind.Determiner) && !TokenCursor.HasKind(token, WordKind.Verb) &&
                         !TokenCursor.HasKind(token, WordKind.Adverb);
@@ -525,7 +554,7 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
             if ((stopAtVerb && hasHead && TokenCursor.HasKind(token, WordKind.Verb)) ||
                 TokenCursor.IsNominalBoundary(token) || !(TokenCursor.IsNominal(token) || IsModifierAdverb(token)))
                 break;
-            hasHead |= TokenCursor.IsNominalHead(token);
+            hasHead |= IsNounPhraseHead(token);
             afterNoun = (TokenCursor.HasKind(token, WordKind.Noun) || TokenCursor.HasKind(token, WordKind.Pronoun)) &&
                         !TokenCursor.HasKind(token, WordKind.Determiner) && !TokenCursor.HasKind(token, WordKind.Verb) &&
                         !TokenCursor.HasKind(token, WordKind.Adverb);
@@ -538,6 +567,9 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
     private bool IsModifierAdverb(Token token) =>
         TokenCursor.HasKind(token, WordKind.Adverb) && _cursor.PeekNext() is { } next &&
         TokenCursor.HasKind(next, WordKind.Adjective);
+
+    private static bool IsNounPhraseHead(Token token) => TokenCursor.IsNominalHead(token) &&
+        !(TokenCursor.HasKind(token, WordKind.Determiner) && token.Text.ToLowerInvariant() is "a" or "an" or "the");
 
     private VerbPhraseNode ParseVerbPhrase(Token? preVerb = null)
     {

@@ -5,6 +5,17 @@
         <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
+
+        <ConcurrentBuild>true</ConcurrentBuild>
+        <BuildInParallel>true</BuildInParallel>
+        <!-- 1. Keep the Roslyn compiler server alive in the background -->
+        <UseSharedCompilation>true</UseSharedCompilation>
+        <!-- 2. Enable Visual Studio Build Acceleration (VS 17.5+ / .NET 7+ SDK) -->
+        <AccelerateBuildsInVisualStudio>true</AccelerateBuildsInVisualStudio>
+        <!-- 3. Generate reference assemblies to prevent cascading rebuilds -->
+        <ProduceReferenceAssembly>true</ProduceReferenceAssembly>
+        <!-- 4. Skip Roslyn analyzers during local builds (keep active in CI & IDE) -->
+        <RunAnalyzersDuringBuild Condition="'$(CI)' != 'true'">false</RunAnalyzersDuringBuild>
     </PropertyGroup>
 
     <ItemGroup>
@@ -16,6 +27,9 @@
 
     <ItemGroup>
         <None Update="sentences.json"
+              CopyToOutputDirectory="PreserveNewest"
+              CopyToPublishDirectory="PreserveNewest" />
+          <None Update="datasets\benchmarks\grammar.json"
               CopyToOutputDirectory="PreserveNewest"
               CopyToPublishDirectory="PreserveNewest" />
         <Content Include="english-wordnet-2025\oewn2025\data.*;english-wordnet-2025\oewn2025\index.*;english-wordnet-2025\oewn2025\*.exc"

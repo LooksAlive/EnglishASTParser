@@ -27,11 +27,11 @@ public sealed record MathExpressionNode(Location Location, string Source, MathSy
         ? new MathUnmappedNode(Location, Source, StructureDiagnostic?.Message ?? "Math could not be fully mapped.") : null;
 }
 
-internal static class MathMapper
+public static class MathMapper
 {
     internal sealed record DelimitedMath(Location Location, Location Content, MathNotation Notation, string? Environment, bool IsTerminated);
 
-    public static IReadOnlyList<DelimitedMath> FindDelimited(string source, int start)
+    internal static IReadOnlyList<DelimitedMath> FindDelimited(string source, int start)
     {
         if (!source.Contains(@"\(", StringComparison.Ordinal) && !source.Contains(@"\[", StringComparison.Ordinal) &&
             !source.Contains(@"\begin{", StringComparison.Ordinal))
@@ -52,6 +52,9 @@ internal static class MathMapper
 
     public static MathExpressionNode Map(string source, Location location, string? structureSource = null)
     {
+        ArgumentNullException.ThrowIfNull(source);
+        if (location.Start < 0 || location.Length != source.Length)
+            throw new ArgumentException("Math source and location must have matching UTF-16 lengths.", nameof(location));
         var result = LatexDocument.ParseResult(source);
         var structureSyntax = structureSource is null ? result : LatexDocument.ParseResult(structureSource);
         MathSyntaxNode MapNode(LatexSyntaxNode node) => new(

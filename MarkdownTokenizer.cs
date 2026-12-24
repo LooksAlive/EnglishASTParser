@@ -8,6 +8,7 @@ public sealed record MarkdownTokenizationResult(
     public IReadOnlyList<MarkdownBlockSpan> Blocks { get; init; } = [];
     public IReadOnlyList<MarkdownInlineSpan> Inlines { get; init; } = [];
     public IReadOnlyList<MathUnmappedNode> UnmappedMath { get; init; } = [];
+    public IReadOnlyList<Location> Formatting { get; init; } = [];
 }
 
 public enum MarkdownBlockKind { Heading, Code, Math, Table, Image, Quote, List, ThematicBreak, FrontMatter, Html, Other }
@@ -21,7 +22,9 @@ public sealed record MarkdownBlockSpan(Location Location, MarkdownBlockKind Kind
     public IReadOnlyList<TableUnmappedNode> UnmappedTables { get; init; } = [];
     public MathExpressionNode? Math { get; init; }
     public FigureNode? Figure { get; init; }
+    public IReadOnlyList<MarkdownListItemSpan> ListItems { get; init; } = [];
 }
+public sealed record MarkdownListItemSpan(Location? Location, Location? Marker, Location? TaskMarker, int Level, bool IsTask, bool Checked);
 public enum MarkdownInlineKind { Link, Image, Citation, Code, Math }
 public sealed record MarkdownInlineSpan(Location Location, MarkdownInlineKind Kind, string? Label = null, string? Destination = null)
 {
@@ -41,6 +44,7 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
         var inlines = new List<MarkdownInlineSpan>();
         var mappingDiagnostics = new List<ConversionDiagnostic>();
         var unmappedMath = new List<MathUnmappedNode>();
+        var formatting = new List<Location>();
 
         Location? GetLocation(MarkdownSourceSpan? span, bool frontMatter = false)
         {
@@ -183,6 +187,10 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
                             "Nested table source span is unavailable.", true))
                         .Concat(mappedNested.Where(table => table.Unmapped is not null).Select(table => table.Unmapped!)).ToArray(),
                             Figure = block is HtmlRawBlock ? HtmlMapper.MapFigure(markdown[location.Start..location.End], location) : null,
+                            ListItems = kind == MarkdownBlockKind.List ? root.Descendants().OfType<ListItem>()
+                                .Select(item => new MarkdownListItemSpan(GetLocation(item.SourceSpan), GetLocation(item.MarkerSourceSpan), GetLocation(item.TaskMarkerSourceSpan),
+                                    Math.Max(item.Level, item.Ancestors().TakeWhile(parent => parent != root).OfType<ListItem>().Count()),
+                                    item.IsTask, item.Checked)).ToArray() : [],
                     Math = block switch
                     {
                         MathBlock math => MapMath(math.ContentSourceSpan, location, true),
@@ -195,6 +203,19 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
             {
                 if (GetLocation(node.SourceSpan) is { } inlineLocation)
                 {
+                    if (node is BoldInline or BoldSequenceInline or BoldItalicInline or BoldItalicSequenceInline or
+                        ItalicInline or ItalicSequenceInline or StrikethroughInline or StrikethroughSequenceInline)
+                    {
+                        var raw = markdown[inlineLocation.Start..inlineLocation.End];
+                        var marker = raw.StartsWith("***", StringComparison.Ordinal) || raw.StartsWith("___", StringComparison.Ordinal) ? 3 :
+                            raw.StartsWith("**", StringComparison.Ordinal) || raw.StartsWith("__", StringComparison.Ordinal) || raw.StartsWith("~~", StringComparison.Ordinal) ? 2 : 1;
+                        if (raw.Length >= marker * 2 && raw[0] is '*' or '_' or '~' &&
+                            raw.AsSpan(0, marker).SequenceEqual(raw.AsSpan(raw.Length - marker, marker)))
+                        {
+                            formatting.Add(new Location(inlineLocation.Start, marker));
+                            formatting.Add(new Location(inlineLocation.End - marker, marker));
+                        }
+                    }
                     if (node is HtmlRawInline) htmlInlines.Add(inlineLocation);
                     var inline = node switch
                     {
@@ -312,7 +333,8 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
         {
             Blocks = blocks.ToArray(),
             Inlines = inlines.OrderBy(inline => inline.Location.Start).Distinct().ToArray(),
-            UnmappedMath = unmappedMath.DistinctBy(node => node.Location).ToArray()
+            UnmappedMath = unmappedMath.DistinctBy(node => node.Location).ToArray(),
+            Formatting = formatting.Distinct().OrderBy(span => span.Start).ToArray()
         };
     }
 

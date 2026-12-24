@@ -1,7 +1,7 @@
 namespace HIVE;
 
 // Linguistic analysis: splits tokens into sentences and parses each into temporary grammatical structures.
-internal sealed class GrammarParser
+public sealed class GrammarParser
 {
     public GrammarResult Parse(IReadOnlyList<Token> tokens, int start = 0)
     {
@@ -71,7 +71,7 @@ internal sealed class GrammarParser
                 token.Location.Start != position || token.Location.Length != token.Text.Length)
                 throw new ArgumentException("Tokens must cover the text contiguously in order, with nonempty text and matching UTF-16 locations.", nameof(tokens));
 
-            if (sentenceEnded && token.Kind != TokenKind.Whitespace && !TokenCursor.IsClosingPunctuation(token) &&
+            if (sentenceEnded && token.Kind is not (TokenKind.Whitespace or TokenKind.Formatting) && !TokenCursor.IsClosingPunctuation(token) &&
                 !inCitation && !TokenCursor.IsCitation(token))
                 FinishSentence();
 

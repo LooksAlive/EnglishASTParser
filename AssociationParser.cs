@@ -1,6 +1,6 @@
 namespace HIVE;
 
-internal static class AssociationParser
+public static class AssociationParser
 {
     public static IReadOnlyList<AssociationNode> Parse(IReadOnlyList<Token> tokens, IReadOnlyList<InlineNode> inlines)
     {

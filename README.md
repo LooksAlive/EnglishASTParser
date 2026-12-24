@@ -33,10 +33,34 @@ dotnet run --project .\HIVE.csproj -- --corpus .\datasets\archive --limit 5
 `--limit` is optional and must be positive. Files are selected in deterministic path order;
 `.md`, `.markdown`, and `.rmd` matching is case-insensitive. Each file is handled independently, and an unreadable
 or invalid file is recorded as an error without stopping the remaining files. In this mode a
-document passes when all its parsed sentences are understood and no table or math fallback
-is present. Results include `unmappedCount` and conversion diagnostics when available.
+document is fully covered only when it has at least one detected sentence, all detected sentences
+are understood, and no table/math fallback or unparsed block range is present. The strict percentage
+uses successfully processed documents with detected sentences as its denominator. Partial,
+unparsed, no-sentence, and processing-error counts are shown separately, along with sentence
+percentages. Results include `coverageStatus`, `unmappedCount`, `unparsedBlockCount`, and
+conversion diagnostics when available.
 This is a coverage measure, not proof of correct interpretation. The archive is user-provided;
 its external references are not fetched. Use `--rmd <directory>` to select only R Markdown files.
+Sentence counts now include source-backed list items and table cells, so they are not directly
+comparable with earlier runs that only counted prose paragraphs.
+
+Corpus analysis shows raw unknown-token counts and exclusions for image spans and common filename
+extensions. It reports frequent retained unknown words with occurrence and document counts, source
+examples, recurring unknown sequences, observed similar spellings, and unparsed token-shape patterns.
+Sequences do not cross punctuation or sentence boundaries. Spelling clusters are bounded one-edit
+similarity hints among frequent observed unknowns, not corrections or proof of a shared meaning.
+Patterns and document coverage are heuristics, not correctness measurements. The console limits
+each ranked list; the programmatic `CorpusAnalyzer.Complete` limit can be adjusted.
+
+For a small hand-labeled correctness check, add:
+
+```powershell
+dotnet run --project .\HIVE.csproj -- --corpus .\datasets\archive --limit 5 --benchmark .\datasets\benchmarks\grammar.json
+```
+
+The benchmark compares status, subject, action and direct object on 19 curated examples, including
+list and table content. A match does not establish that the entire AST is correct. The examples are
+small and not an independent or representative accuracy evaluation.
 
 To read a file instead and optionally write diagnostics:
 
@@ -61,8 +85,9 @@ external bibliography files. Unsupported LaTeX is retained as source when the
 converter supports that fallback. Malformed LaTeX with parse errors is retained
 as an opaque LaTeX block instead of projecting a partial document.
 
-Conversion can simplify or omit features. OfficeIMO diagnostics are printed to
-stderr and included in an explicitly requested JSON report. In particular,
+Conversion can simplify or omit features. Conversion diagnostics are grouped in the console and
+preserved per document in results JSON and an explicitly requested failure report. Add
+`--verbose-diagnostics` to also print each diagnostic to stderr. In particular,
 OfficeIMO currently projects LaTeX citations as visible bracketed keys and
 reports loss of bibliography styling; those projected keys can be tokenized as
 words. Pandoc-style `[@key]` citations and BibTeX code fences remain opaque.
@@ -169,6 +194,8 @@ Each token has the exact source `Text`, a `Location` (`Start`, `Length`, exclusi
 - `Word`: found in WordNet or the explicitly separate built-in function-word set.
 - `UnknownWord`: letter text with no lexical match; no guessed classification.
 - `Number`, `Punctuation`, `Symbol`, `Whitespace`, `Opaque`: non-word tokens.
+- `Formatting`: source-backed Markdown delimiters skipped by the grammar view; the original
+	document token stream retains their original punctuation/symbol kinds.
 
 ## Document AST
 
@@ -187,20 +214,37 @@ DocumentNode document = new Parser().Parse(tokenization);
 
 `Parser.Parse(tokens)` is also available for plain token streams, but cannot recover Markdown block
 metadata. `DocumentNode.Contents` holds ordered paragraphs, sections and blocks; `Paragraphs` and
-`Sentences` are flattened views. Each sentence contains its source `Tokens` and a list of parsed `Nodes`. A simple
+`Sentences` are flattened views; `Sentences` includes parsed list items and table cells. Each sentence contains its source `Tokens` and a list of parsed `Nodes`. A simple
 sentence has one `ActionStatementNode`, with a `Subject`, an `Action`, arguments and modifiers.
 For `Birds fly over the quiet lake.`, the subject is `Birds`, the action is `fly`, and a modifier
 contains `over` and the entity expression `the quiet lake`.
 
 Entity expressions contain the source tokens, head, determiners, descriptors and nested modifiers.
-They are not classified as people, places or objects, and pronouns are not resolved. Action
+They are not classified as people, places or objects, and pronouns are not resolved. `DocumentNode.Entities`
+is an index of word-headed mentions, including those in lists and tables. Repeated non-indefinite
+surface forms may contain direct `CandidateAntecedents` references to earlier mentions; these are
+heuristic suggestions, not confirmed identities. JSON uses mention IDs to avoid cycles. Action
 expressions preserve their verb tokens and inferred tense, aspect, negation, modality and voice.
 Subordinate and coordinated actions are nested; a coordination that shares its subject marks that
 fact rather than fabricating a second occurrence. Fragments have a `FragmentExpressionNode`.
 Coordinated prepositional modifiers retain their conjunction, as do coordinated infinitives;
 infinitive nodes also retain the `to` marker. A shared-subject action can begin with a
 prepositional lead-in, such as `and in 1927 published ...`. Incomplete coordinations remain unparsed.
-The grammar parser (`GrammarParser`, `SentenceParser`, `TokenCursor`, `SyntaxTree.cs`) is internal.
+Reduced `while`/`when` clauses with an `-ing` verb expose `SharesSubject`; `because of` retains
+both source markers in its prepositional modifier. These are grammatical heuristics, not semantic proof.
+The grammar parser and syntax records are public so individual stages can be inspected separately:
+
+```csharp
+var tokens = tokenizer.Tokenize("Birds fly.");
+GrammarResult grammar = new GrammarParser().Parse(tokens);
+SentenceParse? sentence = new SentenceParser(tokens).Parse();
+DocumentNode document = new Parser().Parse(grammar);
+IReadOnlyList<LiteralNode> literals = LiteralParser.Parse(tokens);
+```
+
+Create a new `SentenceParser` for each parse. `Parser.Parse(grammar)` accepts a complete
+zero-based token stream; use `Parser.Parse(markdownTokenizer.Tokenize(markdown))` when Markdown
+sections, lists and tables are needed. `EntityLinker.Link(document)` can also be called separately.
 
 `DocumentNode.Text` and `DocumentNode.Tokens` retain the entire input exactly, including headings,
 block syntax, separators, whitespace and unsupported content. Sentence tokens cover the prose
@@ -218,8 +262,9 @@ can overlap, for example in contractions or nested modifiers; use document token
 	info string; images include alt text and destination where available.
 - `TableBlockNode` maps OfficeIMO's parsed pipe-table header, rows, cells, column and cell
 	alignments, row/column spans, and skipped-row/column counts. Each cell retains its Markdown;
-	cell and row locations are included when the Markdown library supplies source spans. Table-cell
-	math is attached to its cell. The whole table retains exact original source, including escapes.
+	cell and row locations are included when the Markdown library supplies source spans. Source-backed
+	cells contain parsed sentences and literals as well as math. Cells without usable spans retain their
+	Markdown and an `UnparsedReason`. The whole table retains exact original source, including escapes.
 	Nested tables are mapped when source spans are available. If a nested table or its math lacks
 	a source span, the enclosing block remains intact and a `markdown-ast` warning reports the omission.
 	`TableUnmappedNode` retains the original table or, when necessary, the explicitly marked enclosing
@@ -235,9 +280,12 @@ can overlap, for example in contractions or nested modifiers; use document token
 	`MathUnmappedNode` preserves the expression source whenever its structure is unavailable or incomplete;
 	when the source span is unavailable it explicitly retains the enclosing block instead.
 - `OtherBlockNode` preserves recognized lists, quotations, thematic breaks, front matter, HTML,
-	and other non-paragraph blocks as source text with a kind. Link-description pairs in lists are
-	represented as `AssociationNode` values; other list structures remain unparsed. Structural
-	recognition depends on source spans supplied by OfficeIMO.
+	and other non-paragraph blocks as source text with a kind. Source-backed list items contain parsed
+	sentences and literals; link-description pairs are represented as `AssociationNode` values,
+	with leading list-item descriptions parsed as sentences.
+	Missing item spans and unsupported continuations remain explicit unparsed ranges. Raw quotations,
+	front matter, HTML and other unsupported blocks are also marked unparsed. Structural recognition
+	depends on source spans supplied by OfficeIMO.
 - `InlineNode` records source-backed links, images, numeric and Pandoc-style citations, inline code,
 	and inline math. Links and images include labels/destinations where available. Inline nodes are
 	available on the document and in their sentence, heading or other containing block. Math is
@@ -277,7 +325,7 @@ substrings can still appear as number literals when a larger form is not recogni
 
 The following are not yet interpreted beyond the source-backed nodes above:
 
-- Structured list items, nested quotations, callouts, footnotes and definitions.
+- Fully structured nested quotations, callouts, footnotes and definitions.
 - Non-pipe Pandoc tables, raw HTML tables in `.Rmd`, rich table captions and generated R output.
 - Rich image captions, other embedded media and figure cross-references.
 - Bibliography entries, citation targets, footnote targets and resolved links between sections.
@@ -307,7 +355,7 @@ unknown words still produce an unknown-word diagnostic. The parser chooses the
 first eligible verb after a subject head and retains lexical alternatives on each
 token; this is a heuristic, not reliable disambiguation. Prepositional phrases
 are recorded at clause level without claiming whether they modify a verb or noun.
-Some inverted questions and phrase coordinations are recognized; inline Markdown formatting and other
+Some inverted questions, phrase coordinations and source-backed Markdown emphasis are recognized; other
 unsupported structures may not be parsed as clauses. An unsupported sentence
 retains all its tokens, includes an unparsed range, and produces an `unparsed-sentence`
 diagnostic. Non-prose-only input does not produce that diagnostic.
@@ -336,6 +384,14 @@ available; they must not be interpreted as Markdown token offsets. Currently the
 parser emits `unknown-word` and `unparsed-sentence` records. Unknown words
 remain in the document and do not cause parsing to fail. Unsupported input formats and conversion errors fail
 explicitly and are not represented as successful parse diagnostics.
+
+`CorpusAnalyzer` can be used after parsing to aggregate token counts, unknown-word frequencies,
+grammar-node and entity-mention counts, unparsed starts, heuristic word categories and a bounded
+set of similar WordNet spellings. The console prints a short summary for documents that were
+successfully read. Unknown words and similarity suggestions are not automatic classifications or
+corrections. They may include names, abbreviations, variables or OCR artifacts.
+Call `Observe(document)` after each real parse and `Complete(wordNet)` after the corpus has been
+processed; the analyzer does not mutate the AST.
 
 Run the focused tests with:
 

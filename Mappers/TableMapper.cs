@@ -7,9 +7,11 @@ public sealed record TableRowNode(Location? Location, bool IsHeader, IReadOnlyLi
 public sealed record TableCellNode(Location? Location, string Markdown, int Column, string? Alignment, int RowSpan, int ColumnSpan)
 {
     public IReadOnlyList<MathExpressionNode> Math { get; init; } = [];
+    public IReadOnlyList<SentenceNode> Sentences { get; init; } = [];
+    public string? UnparsedReason { get; init; }
 }
 
-internal static class TableMapper
+public static class TableMapper
 {
     public static (TableBlockNode? Table, TableUnmappedNode? Unmapped) TryMap(TableBlock table, Location location, string text,
         Func<MarkdownSourceSpan?, Location?> sourceLocation)

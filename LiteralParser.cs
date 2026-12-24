@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace HIVE;
 
-internal static class LiteralParser
+public static class LiteralParser
 {
     private static readonly string[] DateFormats =
     [

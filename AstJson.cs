@@ -18,6 +18,12 @@ public sealed class AstJson(AstJsonOptions? options = null)
     {
         ["text"] = document.Text,
         ["contents"] = Array(document.Contents, ConvertNode),
+        ["entities"] = Array(document.Entities, entity => WithLocation(new JsonObject
+        {
+            ["id"] = entity.MentionId,
+            ["text"] = entity.Text,
+            ["candidateAntecedents"] = Array(entity.CandidateAntecedents, candidate => JsonValue.Create(candidate.MentionId))
+        }, entity.Location)),
         ["unmappedMath"] = Array(document.UnmappedMath, ConvertNode),
         ["diagnostics"] = Array(document.Diagnostics, diagnostic => WithLocation(new JsonObject
         {
@@ -53,6 +59,7 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 json["link"] = ConvertNode(association.Link);
                 json["separator"] = association.Separator.Text;
                 json["description"] = association.Description;
+                if (association.DescriptionSentences.Count > 0) json["descriptionSentences"] = Array(association.DescriptionSentences, ConvertSentence);
                 break;
             case InlineNode inline:
                 json["type"] = "Inline";
@@ -184,6 +191,16 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 AddItems(json, "tables", block.Tables);
                 AddItems(json, "unmappedTables", block.UnmappedTables);
                 AddItems(json, "associations", block.Associations);
+                AddItems(json, "items", block.Items);
+                AddItems(json, "unparsed", block.Unparsed);
+                break;
+            case ListItemNode item:
+                json["type"] = "ListItem";
+                json["level"] = item.Level;
+                if (item.IsTask) json["checked"] = item.Checked;
+                json["sentences"] = Array(item.Sentences, ConvertSentence);
+                AddItems(json, "associations", item.Associations);
+                AddItems(json, "unparsed", item.Unparsed);
                 break;
             case UnparsedTextNode:
                 json["type"] = "UnparsedText";
@@ -204,6 +221,9 @@ public sealed class AstJson(AstJsonOptions? options = null)
             case EntityExpressionNode entity:
                 json["type"] = "EntityExpression";
                 json["text"] = entity.Text;
+                if (entity.MentionId > 0) json["mentionId"] = entity.MentionId;
+                if (entity.CandidateAntecedents.Count > 0)
+                    json["candidateAntecedents"] = Array(entity.CandidateAntecedents, candidate => JsonValue.Create(candidate.MentionId));
                 if (entity.Head is not null) json["head"] = entity.Head.Text;
                 if (entity.Determiners.Count > 0) json["determiners"] = Array(entity.Determiners, token => JsonValue.Create(token.Text));
                 if (entity.Descriptors.Count > 0) json["descriptors"] = Array(entity.Descriptors, token => JsonValue.Create(token.Text));
@@ -229,6 +249,7 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 break;
             case PrepositionalModifierNode modifier:
                 if (modifier.Conjunction is not null) json["conjunction"] = modifier.Conjunction.Text;
+                if (modifier.LeadingMarker is not null) json["leadingMarker"] = modifier.LeadingMarker.Text;
                 json["preposition"] = modifier.Preposition.Text;
                 json["object"] = ConvertNode(modifier.Object);
                 break;
@@ -247,6 +268,7 @@ public sealed class AstJson(AstJsonOptions? options = null)
             case SubordinateActionNode subordinate:
                 json["marker"] = subordinate.Marker.Text;
                 json["kind"] = subordinate.Kind.ToString();
+                if (subordinate.SharesSubject) json["sharesSubject"] = true;
                 json["statement"] = ConvertNode(subordinate.Statement);
                 break;
             case CoordinatedActionNode coordination:
@@ -294,6 +316,8 @@ public sealed class AstJson(AstJsonOptions? options = null)
                     ["columnSpan"] = cell.ColumnSpan
                 };
                 AddItems(cellJson, "math", cell.Math);
+                if (cell.Sentences.Count > 0) cellJson["sentences"] = Array(cell.Sentences, ConvertSentence);
+                if (cell.UnparsedReason is not null) cellJson["unparsedReason"] = cell.UnparsedReason;
                 return cell.Location is { } location ? WithLocation(cellJson, location) : cellJson;
             })
         };

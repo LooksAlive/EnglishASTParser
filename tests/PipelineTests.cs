@@ -60,6 +60,19 @@ public sealed class PipelineTests
     }
 
     [Fact]
+    public void ListAssociationDescriptionIsParsedOnce()
+    {
+        const string text = "- https://example.test/birds - Birds fly.";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var item = Assert.Single(Assert.IsType<OtherBlockNode>(Assert.Single(document.Contents)).Items);
+        var sentence = Assert.Single(item.Sentences);
+        Assert.Equal("fly", Assert.IsType<ActionStatementNode>(Assert.Single(sentence.Nodes)).Action.Text);
+        Assert.Same(sentence, Assert.Single(Assert.Single(item.Associations).DescriptionSentences));
+        Assert.Single(document.Sentences);
+        Assert.Equal(text, string.Concat(document.Tokens.Select(token => token.Text)));
+    }
+
+    [Fact]
     public void ParserFindsAssociationInAParagraph()
     {
         const string text = "https://example.test/course - Course description.";
@@ -127,6 +140,10 @@ public sealed class PipelineTests
         Assert.All(sentences, sentence => Assert.True(sentence.Understood));
         Assert.True(HIVE.Program.IsSuccessful(sentences, documentMode: true));
         Assert.False(HIVE.Program.IsSuccessful(sentences, documentMode: false));
+        Assert.False(HIVE.Program.IsSuccessful([], documentMode: true));
+        Assert.Equal(DocumentCoverageStatus.NoSentences, DocumentCoverage.Classify([], true, 0, 0));
+        Assert.Equal(DocumentCoverageStatus.Full, DocumentCoverage.Classify(sentences, true, 0, 0));
+        Assert.Equal(DocumentCoverageStatus.Partial, DocumentCoverage.Classify(sentences, true, 0, 1));
     }
 
     [Theory]
@@ -246,6 +263,156 @@ public sealed class PipelineTests
         Assert.Throws<ArgumentException>(() => new Parser().Parse(tokens));
     }
 
+    [Fact]
+    public void ParserStagesCanBeCalledSeparately()
+    {
+        const string text = "Birds fly.";
+        var tokens = Tokenizer.Value.Tokenize(text);
+        var grammar = new HIVE.GrammarParser().Parse(tokens);
+        var clause = Assert.Single(Assert.Single(grammar.Document.Paragraphs).Sentences).Clause;
+        Assert.NotNull(clause);
+        var document = new HIVE.Parser().Parse(grammar);
+        Assert.Equal(text, document.Text);
+        Assert.Equal("fly", Assert.IsType<ActionStatementNode>(Assert.Single(Assert.Single(document.Sentences).Nodes)).Action.Text);
+        Assert.NotNull(new HIVE.SentenceParser(tokens).Parse());
+        Assert.True(typeof(HIVE.GrammarParser).IsPublic);
+        Assert.True(typeof(HIVE.SentenceParser).IsPublic);
+        Assert.True(typeof(HIVE.GrammarResult).IsPublic);
+        Assert.True(typeof(HIVE.MathMapper).IsPublic);
+        Assert.True(typeof(HIVE.TableMapper).IsPublic);
+    }
+
+    [Fact]
+    public void CorpusAnalyzerReportsUnknownTokensWithoutChangingTheAst()
+    {
+        var document = new HIVE.Parser().Parse(Tokenizer.Value.Tokenize("Zogblor reads. Zogblor reads while @ singing."));
+        var before = AstJson.Serialize(document);
+        var analyzer = new CorpusAnalyzer();
+        analyzer.Observe(document);
+        var analysis = analyzer.Complete();
+        Assert.Equal(1, analysis.Documents);
+        Assert.Equal(2, Assert.Single(analysis.UnknownWords, word => word.Text == "Zogblor").Count);
+        Assert.Equal(1, Assert.Single(analysis.UnknownWords, word => word.Text == "Zogblor").Documents);
+        Assert.NotEmpty(Assert.Single(analysis.UnknownWords, word => word.Text == "Zogblor").Examples);
+        Assert.Equal("capitalized", Assert.Single(analysis.UnknownWords, word => word.Text == "Zogblor").Category);
+        Assert.True(analysis.PartialSentences > 0);
+        Assert.Contains(analysis.UnparsedStarts, item => item.Value.Equals("while", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(analysis.GrammarStructures, item => item.Value == "ActionStatementNode" && item.Count > 0);
+        Assert.True(analysis.EntityMentions > 0);
+        Assert.Equal(before, AstJson.Serialize(document));
+    }
+
+    [Fact]
+    public void CorpusAnalyzerProvidesBoundedSimilarityHints()
+    {
+        var id = new WordNetSynsetId(1, WordKind.Noun);
+        var synset = new WordNetSynset(id, 0, false, [new WordNetSynsetWord("cat", 0, null)], [], [], "");
+        var entry = new WordNetEntry("cat", WordKind.Noun, [], 0, [synset]);
+        var database = new WordNetDatabase(new() { [id] = synset }, new() { [("cat", WordKind.Noun)] = entry }, new(), new());
+        var token = new Token("caat", TokenKind.UnknownWord, new Location(0, 4));
+        var document = new DocumentNode("caat", [], []) { Tokens = [token] };
+        var analyzer = new CorpusAnalyzer();
+        analyzer.Observe(document);
+        var hint = Assert.Single(analyzer.Complete(database).UnknownWords);
+        Assert.Contains("cat", hint.SimilarWords);
+        Assert.Equal(TokenKind.UnknownWord, document.Tokens[0].Kind);
+    }
+
+    [Fact]
+    public void CorpusAnalyzerFiltersImageAndFilenameArtifacts()
+    {
+        const string text = "See ![diagram.png](diagram.png) and flibblexyz.";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var analyzer = new CorpusAnalyzer();
+        analyzer.Observe(document);
+        var analysis = analyzer.Complete();
+        Assert.True(analysis.FilteredUnknownTokens > 0);
+        Assert.Contains(analysis.FilteredReasons, item => item.Value == "image" && item.Count > 0);
+        Assert.DoesNotContain(analysis.UnknownWords, word => word.Text.Equals("png", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(analysis.UnknownWords, word => word.Text == "flibblexyz");
+    }
+
+    [Fact]
+    public void CorpusAnalyzerGroupsUnknownSequencesAndSpellingVariantsAcrossDocuments()
+    {
+        const string text = "flibblex flabblex flibblex flabblex.";
+        var document = new HIVE.Parser().Parse(Tokenizer.Value.Tokenize(text));
+        var analyzer = new CorpusAnalyzer();
+        analyzer.Observe(document, "first.md");
+        analyzer.Observe(document, "second.md");
+        var analysis = analyzer.Complete();
+        var word = Assert.Single(analysis.UnknownWords, item => item.Text == "flibblex");
+        Assert.Equal(4, word.Count);
+        Assert.Equal(2, word.Documents);
+        Assert.Equal("first.md", word.Examples[0].Source);
+        Assert.Contains(analysis.UnknownSequences, item => item.Pattern == "flibblex flabblex" && item.Count == 4 && item.Documents == 2);
+        Assert.Contains(analysis.SpellingClusters, cluster => cluster.Variants.Any(item => item.Value == "flibblex") &&
+                                                              cluster.Variants.Any(item => item.Value == "flabblex"));
+        Assert.Contains(analysis.UnparsedPatterns, item => item.Documents == 2 && item.Example!.Source == "first.md");
+        Assert.Empty(analyzer.Complete(limit: 0).SpellingClusters);
+    }
+
+    [Fact]
+    public void CorpusAnalyzerDoesNotJoinUnknownSequencesAcrossPunctuationOrSentences()
+    {
+        var document = new HIVE.Parser().Parse(Tokenizer.Value.Tokenize("flibblex, flabblex. flibblex. flabblex."));
+        var analyzer = new CorpusAnalyzer();
+        analyzer.Observe(document);
+        Assert.Empty(analyzer.Complete().UnknownSequences);
+    }
+
+    [Fact]
+    public void CuratedGrammarBenchmarkMatchesExpectedFields()
+    {
+        var cases = new[]
+        {
+            new GrammarExpectation("Birds fly.", SentenceParseStatus.Understood, "Birds", "fly", null),
+            new GrammarExpectation("A cat sleeps.", SentenceParseStatus.Understood, "A cat", "sleeps", null),
+            new GrammarExpectation("She reads a book.", SentenceParseStatus.Understood, "She", "reads", "a book"),
+            new GrammarExpectation("She reads while @ singing.", SentenceParseStatus.Partial, "She", "reads", null),
+            new GrammarExpectation("- Birds fly.\n- 42\n", SentenceParseStatus.Understood, "Birds", "fly", null,
+                Markdown: true, TargetSentence: "Birds fly.")
+        };
+        var result = CorrectnessBenchmark.Evaluate(cases, Tokenizer.Value);
+        Assert.True(result.Matches == cases.Length, string.Join(" | ", result.Cases.SelectMany(item => item.Differences)));
+    }
+
+    [Fact]
+    public void BundledGrammarBenchmarkMatchesItsLabeledCases()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "datasets", "benchmarks", "grammar.json");
+        var cases = CorrectnessBenchmark.Read(path);
+        var result = CorrectnessBenchmark.Evaluate(cases, Tokenizer.Value);
+        Assert.Equal(19, cases.Count);
+        Assert.True(result.Matches == cases.Count, string.Join(" | ", result.Cases.SelectMany(item => item.Differences)));
+    }
+
+    [Fact]
+    public void DocumentLinksRepeatedMentionsAsCandidatesNotConfirmedIdentities()
+    {
+        const string text = "The cat sleeps. The cat eats. A cat sleeps. A cat eats.";
+        var document = new HIVE.Parser().Parse(Tokenizer.Value.Tokenize(text));
+        var mentions = document.Entities.Where(entity => entity.Head?.Text.Equals("cat", StringComparison.OrdinalIgnoreCase) == true).ToArray();
+        Assert.Equal(4, mentions.Length);
+        Assert.Same(mentions[0], Assert.Single(mentions[1].CandidateAntecedents));
+        Assert.Empty(mentions[2].CandidateAntecedents);
+        Assert.Empty(mentions[3].CandidateAntecedents);
+        using var json = JsonDocument.Parse(AstJson.Serialize(document));
+        Assert.Equal(mentions[0].MentionId, json.RootElement.GetProperty("entities")[1].GetProperty("candidateAntecedents")[0].GetInt32());
+    }
+
+    [Fact]
+    public void DocumentIndexesMentionsInsideListsAndTablesWithoutGuessingPronouns()
+    {
+        const string text = "- The cat sleeps.\n\n| Animal | Action |\n| --- | --- |\n| The cat | He runs. |\n";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var cats = document.Entities.Where(entity => entity.Head?.Text.Equals("cat", StringComparison.OrdinalIgnoreCase) == true).ToArray();
+        Assert.Equal(2, cats.Length);
+        Assert.Same(cats[0], Assert.Single(cats[1].CandidateAntecedents));
+        var pronoun = Assert.Single(document.Entities, entity => entity.Text.Trim().Equals("He", StringComparison.OrdinalIgnoreCase));
+        Assert.Empty(pronoun.CandidateAntecedents);
+    }
+
     [Theory]
     [InlineData("Peter has one god.", "Peter", "has", "one god")]
     [InlineData("She reads a book.", "She", "reads", "a book")]
@@ -279,14 +446,14 @@ public sealed class PipelineTests
     [Fact]
     public void ParserRetainsIntransitiveAndUnsupportedSentences()
     {
-        const string text = "Birds fly. She reads while singing.";
+        const string text = "Birds fly. She reads while @ singing.";
         var result = new Parser().Parse(Tokenizer.Value.Tokenize(text));
         var sentences = Assert.Single(result.Document.Paragraphs).Sentences;
         var clause = Assert.IsType<ClauseNode>(sentences[0].Clause);
         Assert.Null(clause.Object);
         Assert.Null(sentences[1].Clause);
         var diagnostic = Assert.Single(result.Diagnostics, item => item.Code == "unparsed-sentence");
-        Assert.Equal("She reads while singing.", diagnostic.Text);
+        Assert.Equal("She reads while @ singing.", diagnostic.Text);
         Assert.Equal(diagnostic.Text, text.Substring(diagnostic.Location.Start, diagnostic.Location.Length));
         Assert.Equal(text, string.Concat(sentences.SelectMany(sentence => sentence.Tokens).Select(token => token.Text)));
     }
@@ -403,6 +570,30 @@ public sealed class PipelineTests
         Assert.Equal("in", modifier.Preposition.Text);
         Assert.Equal("the garden", string.Concat(modifier.Object.Tokens.Select(token => token.Text)));
         Assert.DoesNotContain(result.Diagnostics, item => item.Code == "unparsed-sentence");
+    }
+
+    [Fact]
+    public void ParserBuildsBecauseOfModifierWithoutLosingItsMarker()
+    {
+        const string text = "Birds fly because of rain.";
+        var sentence = Assert.Single(new HIVE.Parser().Parse(Tokenizer.Value.Tokenize(text)).Sentences);
+        Assert.True(sentence.Understood);
+        var action = Assert.IsType<ActionStatementNode>(Assert.Single(sentence.Nodes));
+        var modifier = Assert.Single(action.Modifiers);
+        Assert.Equal("because", modifier.LeadingMarker?.Text);
+        Assert.Equal("of", modifier.Preposition.Text);
+        Assert.Equal("rain", modifier.Object.Text);
+        Assert.Equal("because of rain", text.Substring(modifier.Location.Start, modifier.Location.Length));
+    }
+
+    [Fact]
+    public void ParserKeepsIncompleteBecauseOfPhraseUnparsed()
+    {
+        const string text = "Birds fly because of.";
+        var sentence = Assert.Single(new HIVE.Parser().Parse(Tokenizer.Value.Tokenize(text)).Sentences);
+        Assert.False(sentence.Understood);
+        Assert.Contains(sentence.Nodes, node => node is UnparsedTextNode);
+        Assert.Equal(text, string.Concat(sentence.Tokens.Select(token => token.Text)));
     }
 
     [Fact]
@@ -768,7 +959,7 @@ public sealed class PipelineTests
     [Fact]
     public void AstKeepsParsedPrefixAndUnparsedContinuation()
     {
-        const string text = "She reads while singing.";
+        const string text = "She reads while @ singing.";
         var document = ParseDocument(text);
         var sentence = Assert.Single(document.Sentences);
         Assert.False(sentence.Understood);
@@ -782,7 +973,7 @@ public sealed class PipelineTests
             node =>
             {
                 var remainder = Assert.IsType<UnparsedTextNode>(node);
-                Assert.Equal(" while singing.", text.Substring(remainder.Location.Start, remainder.Location.Length));
+                Assert.Equal(" while @ singing.", text.Substring(remainder.Location.Start, remainder.Location.Length));
             });
         Assert.Contains(document.Diagnostics, diagnostic => diagnostic.Code == "unparsed-sentence");
     }
@@ -790,25 +981,25 @@ public sealed class PipelineTests
     [Fact]
     public void AstKeepsCompletedCoordinationsBeforeAnUnparsedContinuation()
     {
-        const string text = "She reads and he writes while singing.";
+        const string text = "She reads and he writes while @ singing.";
         var sentence = Assert.Single(ParseDocument(text).Sentences);
         Assert.False(sentence.Understood);
         Assert.IsType<ActionStatementNode>(sentence.Nodes[0]);
         var coordination = Assert.IsType<CoordinatedActionNode>(sentence.Nodes[1]);
         Assert.Equal("writes", coordination.Statement.Action.Text);
         var remainder = Assert.IsType<UnparsedTextNode>(sentence.Nodes[2]);
-        Assert.Equal(" while singing.", text.Substring(remainder.Location.Start, remainder.Location.Length));
+        Assert.Equal(" while @ singing.", text.Substring(remainder.Location.Start, remainder.Location.Length));
     }
 
     [Fact]
     public void ParserRecoversAfterAnUnparsedClauseAtASemicolon()
     {
-        const string text = "She reads while singing; birds fly.";
+        const string text = "She reads while @ singing; birds fly.";
         var sentence = Assert.Single(ParseDocument(text).Sentences);
         Assert.False(sentence.Understood);
         Assert.Collection(sentence.Nodes,
             node => Assert.Equal("reads", Assert.IsType<ActionStatementNode>(node).Action.Text),
-            node => Assert.Equal(" while singing;", text.Substring(node.Location.Start, node.Location.Length)),
+            node => Assert.Equal(" while @ singing;", text.Substring(node.Location.Start, node.Location.Length)),
             node => Assert.Equal("fly", Assert.IsType<ActionStatementNode>(node).Action.Text));
         Assert.Equal(text, string.Concat(sentence.Tokens.Select(token => token.Text)));
     }
@@ -816,15 +1007,31 @@ public sealed class PipelineTests
     [Fact]
     public void ParserRecoversSeveralClausesWithoutSplittingQuotedSemicolons()
     {
-        const string text = "She reads while singing; birds fly; dogs run.";
+        const string text = "She reads while @ singing; birds fly; dogs run.";
         var sentence = Assert.Single(ParseDocument(text).Sentences);
         Assert.False(sentence.Understood);
         Assert.Equal(new[] { "reads", "fly", "run" }, sentence.Nodes.OfType<ActionStatementNode>().Select(node => node.Action.Text));
         Assert.Equal(text, string.Concat(sentence.Tokens.Select(token => token.Text)));
 
-        const string quoted = "She reads while singing \"a; b\".";
+        const string quoted = "She reads while @ singing \"a; b\".";
         sentence = Assert.Single(ParseDocument(quoted).Sentences);
         Assert.Single(sentence.Nodes.OfType<UnparsedTextNode>());
+    }
+
+    [Theory]
+    [InlineData("She reads while singing.", "while")]
+    [InlineData("She reads when singing.", "when")]
+    public void ParserBuildsReducedAdverbialClausesWithSharedSubject(string text, string marker)
+    {
+        var sentence = Assert.Single(ParseDocument(text).Sentences);
+        Assert.True(sentence.Understood);
+        var action = Assert.IsType<ActionStatementNode>(Assert.Single(sentence.Nodes));
+        var subordinate = Assert.Single(action.Subordinates);
+        Assert.Equal(marker, subordinate.Marker.Text);
+        Assert.True(subordinate.SharesSubject);
+        Assert.Null(subordinate.Statement.Subject);
+        Assert.Equal("singing", subordinate.Statement.Action.Text);
+        Assert.Equal(text, string.Concat(sentence.Tokens.Select(token => token.Text)));
     }
 
     [Fact]
@@ -893,6 +1100,134 @@ public sealed class PipelineTests
         Assert.Equal(2, tableJson.GetProperty("rows").GetArrayLength());
         Assert.Equal("Name", tableJson.GetProperty("header").GetProperty("cells")[0].GetProperty("markdown").GetString()?.Trim());
         Assert.Equal("x^2", tableJson.GetProperty("rows")[1].GetProperty("cells")[1].GetProperty("math")[0].GetProperty("source").GetString());
+    }
+
+    [Fact]
+    public void DocumentParsesTextAndNumbersInsideTableCells()
+    {
+        const string text = "| Item | Value |\n| --- | ---: |\n| Birds fly. | 42 |\n";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var table = Assert.IsType<TableBlockNode>(Assert.Single(document.Contents));
+        var row = Assert.Single(table.Rows);
+        var sentence = Assert.Single(row.Cells[0].Sentences);
+        var action = Assert.IsType<ActionStatementNode>(Assert.Single(sentence.Nodes));
+        Assert.Equal("Birds", action.Subject?.Text);
+        Assert.Equal("fly", action.Action.Text);
+        var number = Assert.IsType<NumberLiteralNode>(Assert.Single(Assert.Single(row.Cells[1].Sentences).Literals));
+        Assert.Equal(42m, number.Value);
+        Assert.Equal("42", text.Substring(number.Location.Start, number.Location.Length));
+        Assert.Equal(text, string.Concat(document.Tokens.Select(token => token.Text)));
+    }
+
+    [Fact]
+    public void DocumentParsesTextAndNumbersInsideListItems()
+    {
+        const string text = "- Birds fly.\n- 42\n";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var list = Assert.IsType<OtherBlockNode>(Assert.Single(document.Contents));
+        Assert.Equal(2, list.Items.Count);
+        var action = Assert.IsType<ActionStatementNode>(Assert.Single(Assert.Single(list.Items[0].Sentences).Nodes));
+        Assert.Equal("fly", action.Action.Text);
+        Assert.Equal(42m, Assert.IsType<NumberLiteralNode>(Assert.Single(Assert.Single(list.Items[1].Sentences).Literals)).Value);
+        Assert.Equal(text, string.Concat(document.Tokens.Select(token => token.Text)));
+        Assert.Equal(2, document.Sentences.Count());
+    }
+
+    [Fact]
+    public void DocumentParsesEmphasizedTextInsideListsAndTables()
+    {
+        const string text = "- **Birds fly.**\n\n| Text |\n| --- |\n| *Cats sleep.* |\n";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var actions = document.Sentences.SelectMany(sentence => sentence.Nodes).OfType<ActionStatementNode>().ToArray();
+        Assert.Contains(actions, action => action.Subject?.Text == "Birds" && action.Action.Text == "fly");
+        Assert.Contains(actions, action => action.Subject?.Text == "Cats" && action.Action.Text == "sleep");
+        Assert.Equal(text, string.Concat(document.Tokens.Select(token => token.Text)));
+    }
+
+    [Fact]
+    public void FormattingIsSkippedOnlyWhenMarkdownRecognizesIt()
+    {
+        const string text = "**Birds fly.**\n\n2 * 3";
+        var tokenization = new MarkdownTokenizer(Tokenizer.Value).Tokenize(text);
+        var document = new HIVE.Parser().Parse(tokenization);
+        Assert.Contains(document.Sentences.SelectMany(sentence => sentence.Nodes).OfType<ActionStatementNode>(),
+            action => action.Subject?.Text == "Birds" && action.Action.Text == "fly");
+        Assert.All(document.Tokens.Where(token => token.Text == "*"), token => Assert.NotEqual(TokenKind.Formatting, token.Kind));
+        var multiplication = document.Sentences.Last();
+        Assert.Contains(multiplication.Tokens, token => token.Text == "*" && token.Kind != TokenKind.Formatting);
+        Assert.Equal(text, string.Concat(document.Tokens.Select(token => token.Text)));
+    }
+
+    [Fact]
+    public void DocumentIncludesTableSentencesInItsSentenceView()
+    {
+        const string text = "| Item | Value |\n| --- | --- |\n| Birds fly. | 42 |\n";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        Assert.Contains(document.Sentences, sentence => sentence.Nodes.OfType<ActionStatementNode>().Any(node => node.Action.Text == "fly"));
+        Assert.Contains(document.Sentences, sentence => sentence.Literals.OfType<NumberLiteralNode>().Any(node => node.Value == 42));
+        Assert.DoesNotContain(document.Entities, entity => entity.Head?.Kind == TokenKind.Number);
+    }
+
+    [Fact]
+    public void MissingContainerSpansRemainExplicitlyUnparsed()
+    {
+        const string text = "| data |";
+        var location = new Location(0, text.Length);
+        var table = new TableBlockNode(location, text)
+        {
+            Rows = [new TableRowNode(null, false, [new TableCellNode(null, "data", 0, null, 1, 1)])]
+        };
+        var input = new MarkdownTokenizationResult(Tokenizer.Value.Tokenize(text), [])
+        {
+            Blocks = [new MarkdownBlockSpan(location, MarkdownBlockKind.Table) { Table = table }]
+        };
+        var document = new HIVE.Parser().Parse(input);
+        var parsedTable = Assert.IsType<TableBlockNode>(Assert.Single(document.Contents));
+        Assert.NotNull(Assert.Single(Assert.Single(parsedTable.Rows).Cells).UnparsedReason);
+        Assert.Equal(text, parsedTable.Unmapped?.Text);
+        Assert.Single(DocumentCoverage.Unmapped(document));
+
+        const string listText = "- unknown";
+        location = new Location(0, listText.Length);
+        input = new MarkdownTokenizationResult(Tokenizer.Value.Tokenize(listText), [])
+        {
+            Blocks = [new MarkdownBlockSpan(location, MarkdownBlockKind.List)]
+        };
+        document = new HIVE.Parser().Parse(input);
+        var fallback = Assert.Single(DocumentCoverage.UnparsedBlocks(document));
+        Assert.Equal(listText, document.Text.Substring(fallback.Location.Start, fallback.Location.Length));
+    }
+
+    [Fact]
+    public void UnsupportedQuoteContentIsVisibleInCoverage()
+    {
+        const string text = "> Birds fly.\n";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var quote = Assert.IsType<OtherBlockNode>(Assert.Single(document.Contents));
+        Assert.Equal(MarkdownBlockKind.Quote, quote.Kind);
+        var unparsed = Assert.Single(DocumentCoverage.UnparsedBlocks(document));
+        Assert.Contains("Birds fly.", text.Substring(unparsed.Location.Start, unparsed.Location.Length));
+    }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void DocumentPreservesNestedListItemsAndTaskMarkers(string newline)
+    {
+        var text = string.Join(newline, ["- Birds fly.", "  - [x] Cats sleep.", "- 42", ""]);
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var list = Assert.IsType<OtherBlockNode>(Assert.Single(document.Contents));
+        Assert.Equal(3, list.Items.Count);
+        Assert.Contains(list.Items.SelectMany(item => item.Sentences), sentence =>
+            sentence.Nodes.OfType<ActionStatementNode>().Any(action => action.Action.Text == "fly"));
+        Assert.Contains(list.Items.SelectMany(item => item.Sentences), sentence =>
+            sentence.Nodes.OfType<ActionStatementNode>().Any(action => action.Action.Text == "sleep"));
+        Assert.Contains(list.Items.SelectMany(item => item.Sentences), sentence =>
+            sentence.Literals.OfType<NumberLiteralNode>().Any(number => number.Value == 42));
+        Assert.Single(list.Items, item => item.IsTask && item.Checked);
+        Assert.True(list.Items[1].Level > list.Items[0].Level);
+        Assert.Equal(3, document.Sentences.Count());
+        Assert.Equal(text, string.Concat(document.Tokens.Select(token => token.Text)));
     }
 
     [Fact]
