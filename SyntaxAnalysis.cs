@@ -40,7 +40,8 @@ internal static class NounPhraseAnalyzer
     {
         // Prefer a real noun over trailing adverbial nouns ("a report yesterday").
         var headIndex = segment.FindLastIndex(token =>
-            TokenCursor.IsNominalHead(token) && !(TokenCursor.HasKind(token, WordKind.Adverb) && !TokenCursor.HasKind(token, WordKind.Pronoun)));
+            (TokenCursor.IsNominalHead(token) || token.Kind == TokenKind.UnknownWord) &&
+            !(TokenCursor.HasKind(token, WordKind.Adverb) && !TokenCursor.HasKind(token, WordKind.Pronoun)));
         if (headIndex < 0)
             headIndex = segment.FindLastIndex(token => TokenCursor.IsNominalHead(token));
         if (headIndex < 0)

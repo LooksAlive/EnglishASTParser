@@ -51,6 +51,23 @@ Sequences do not cross punctuation or sentence boundaries. Spelling clusters are
 similarity hints among frequent observed unknowns, not corrections or proof of a shared meaning.
 Patterns and document coverage are heuristics, not correctness measurements. The console limits
 each ranked list; the programmatic `CorpusAnalyzer.Complete` limit can be adjusted.
+It also reports recurring three- and four-token lexical-category sequences, including separate
+views of unparsed spans and quotations. Labels such as `Noun|Verb` are possible lexical classes,
+not contextually resolved roles. Opaque and nonlinguistic symbol tokens break these sequences.
+Use `--analysis-limit 40` to print more entries per ranked group.
+
+Corpus runs also write a separate `PostAnalysisResult.json` next to the results JSON. Existing
+reports are preserved by choosing a numbered name; use `--analysis-out <new-file>` to choose
+the destination. A smaller `.overview.json` companion contains the ranked pattern index and top
+100 unknown words and groups; use `--analysis-overview-out <new-file>` to select its destination.
+The detailed compact JSON can be large: it includes singleton patterns, source excerpts
+and UTF-16 locations, exact and abstract 1-4 token sequences from unparsed sentence spans and
+unparsed block ranges, and wildcard patterns with one unspecified interior token. A `patternIndex`
+lists the most frequent examples per stream and length. Streams and pattern occurrences can overlap.
+Unknown-word entries include observed one-edit neighbors, word shapes and prefix/suffix groups;
+these are hints, not corrections or proven causes. The report records comparison limits and
+identifies words excluded by length or non-letter characters. Reports may contain source paths and
+input excerpts. Unmapped content without usable source tokens cannot be analyzed this way.
 
 For a small hand-labeled correctness check, add:
 
@@ -171,7 +188,7 @@ IReadOnlyList<Token> tokens = tokenizer.Tokenize("The children saw dogs.");
 characters as tokens. It groups letters into words and consecutive digits into digit-run tokens.
 Internal apostrophes/hyphens stay with words (`can't`, `well-known`); trailing
 apostrophes are separate. Decimal separators, signs, and exponent markers remain separate
-tokens; the literal parser assembles numbers, dates and temperatures later. Punctuation/symbols
+tokens; the literal parser assembles numbers, percentages, dates, times and temperatures later. Punctuation/symbols
 are retained, including grouped `...` and `--`. The project's lexer and grammar use no regular
 expressions; the OfficeIMO Markdown and LaTeX front ends are external libraries.
 
@@ -227,6 +244,10 @@ heuristic suggestions, not confirmed identities. JSON uses mention IDs to avoid 
 expressions preserve their verb tokens and inferred tense, aspect, negation, modality and voice.
 Subordinate and coordinated actions are nested; a coordination that shares its subject marks that
 fact rather than fabricating a second occurrence. Fragments have a `FragmentExpressionNode`.
+Terminal comma-separated noun lists with at least three items retain their members as conjuncts;
+two-item comma appositions remain separate. Standalone `to`-infinitive objectives become
+`InfinitiveExpressionNode` values with no invented subject and remain `Partial`.
+Infinitive actions are marked non-finite with unspecified tense, rather than asserted to be present tense.
 Coordinated prepositional modifiers retain their conjunction, as do coordinated infinitives;
 infinitive nodes also retain the `to` marker. A shared-subject action can begin with a
 prepositional lead-in, such as `and in 1927 published ...`. Incomplete coordinations remain unparsed.
@@ -265,6 +286,7 @@ can overlap, for example in contractions or nested modifiers; use document token
 	cell and row locations are included when the Markdown library supplies source spans. Source-backed
 	cells contain parsed sentences and literals as well as math. Cells without usable spans retain their
 	Markdown and an `UnparsedReason`. The whole table retains exact original source, including escapes.
+	A cell's unparsed English does not by itself mean that its table structure failed to map.
 	Nested tables are mapped when source spans are available. If a nested table or its math lacks
 	a source span, the enclosing block remains intact and a `markdown-ast` warning reports the omission.
 	`TableUnmappedNode` retains the original table or, when necessary, the explicitly marked enclosing
@@ -302,6 +324,13 @@ can overlap, for example in contractions or nested modifiers; use document token
 - `AssociationNode` links a recognized URL or Markdown link to a same-line description after a
 	spaced dash or colon. It preserves the separator and description tokens without fetching the URL.
 
+Entity phrases can include unknown words, including multiword capitalized names. A lowercase unknown
+can also be proposed as a noun head after a determiner or directly before a recognized subject verb.
+Such phrases have `IsInferred` set and keep their sentence `Partial`; they are not confirmed nouns or
+identified entities. `ContainsUnknownWords` flags unknown words in any entity phrase, including
+capitalized names, whose existing grammar status is unchanged. Unknown-word diagnostics and original
+tokens remain available. Standalone lowercase unknowns are not automatically treated as entities.
+
 ### Literals
 
 Sentence `Literals` are source-backed annotations, independent of whether the sentence was fully
@@ -309,6 +338,18 @@ parsed. They do not replace tokens and do not imply entity identity or a semanti
 
 - `NumberLiteralNode`: invariant decimal numbers, optional signs, comma thousands groups and
 	scientific notation, within .NET `decimal` range. Other locale conventions are not inferred.
+- `LiteralRangeNode`: two matching supported number, date, time, percentage, or temperature literals
+	joined by the word `to`. Both source-backed endpoints remain independently available; a hyphen
+	is not assumed to be a range, and ambiguous dates retain their candidates.
+- `IdentifierLiteralNode`: conservative uppercase-led, hyphenated alphanumeric identifiers such as
+	`CO-1` and `SCD-44F4-9180-05C756DE1186`. These are unclassified data, not resolved entities.
+- `QuotedTextLiteralNode`: same-sentence, same-line balanced straight or curly double-quoted text,
+	retaining delimiters and raw content. Other literals inside the quotation are also retained;
+	unclosed, escaped, multiline and nested quotations are not generally interpreted.
+- `PercentageLiteralNode`: a number followed by `%`, optionally separated by horizontal space.
+	The value is in percentage points, so `10%` has value `10`.
+- `TimeLiteralNode`: a valid `h:mm AM` or `h:mm PM` time, with optional space and case-insensitive
+	AM/PM. Its value is a time of day without a date or time zone.
 - `DateLiteralNode`: ISO-style `yyyy-MM-dd` and `yyyy/M/d`, numeric `M/d/yyyy` or `d/M/yyyy`,
 	and English month-name dates with a four-digit year. Invalid dates are not dates. Numeric dates
 	that could be either month-first or day-first retain both `Candidates`; `Value` is null until
@@ -317,8 +358,8 @@ parsed. They do not replace tokens and do not imply entity identity or a semanti
 	`degree(s) Celsius/Fahrenheit/Kelvin`. The value and unit are retained without conversion.
 
 Code, math, opaque destinations and numeric citations are excluded from literal recognition.
-Dates without a year, currency, percentages, units other than temperature, locale-specific number
-formats, ranges, and complex mathematical expressions need dedicated future parsers. Numeric
+Dates without a year, unmarked or 24-hour times, currency, units other than temperature, locale-specific number
+formats, other range forms, and complex mathematical expressions need dedicated future parsers. Numeric
 substrings can still appear as number literals when a larger form is not recognized.
 
 ### Future Structures
@@ -330,7 +371,7 @@ The following are not yet interpreted beyond the source-backed nodes above:
 - Rich image captions, other embedded media and figure cross-references.
 - Bibliography entries, citation targets, footnote targets and resolved links between sections.
 - Complete TeX macro expansion, symbolic algebra, equation solving and language-specific code syntax.
-- Times, time zones, durations, currencies, percentages, measurements and locale-aware dates/numbers.
+- Other time formats, time zones, durations, currencies, measurements and locale-aware dates/numbers.
 - Entity identity, cross-sentence references, document-level context and inferred semantic roles.
 
 Implementations of these should preserve original text and offsets, distinguish uncertain from

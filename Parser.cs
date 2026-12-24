@@ -310,14 +310,19 @@ public sealed class Parser
         else if (sentence.Fragment is { } fragment)
             nodes.Add(new FragmentExpressionNode(fragment.Location, BuildEntity(fragment.Head),
                 fragment.Modifiers.Select(BuildModifier).ToArray(), fragment.Appositions.Select(BuildEntity).ToArray()));
-        var understood = nodes.Count > 0;
-        if (!understood && sentence.PartialClause is { } partial && sentence.UnparsedLocation is { } remainder)
+        else if (sentence.Infinitive is { } infinitive)
+            nodes.Add(BuildInfinitive(infinitive));
+        var hasStructure = nodes.Count > 0;
+        var understood = hasStructure && sentence.Infinitive is null && !nodes.SelectMany(DocumentTraversal.Entities).Any(entity => entity.IsInferred);
+        if (sentence.Infinitive is not null && sentence.UnparsedLocation is { } infinitiveRemainder)
+            nodes.Add(new UnparsedTextNode(infinitiveRemainder));
+        if (!hasStructure && sentence.PartialClause is { } partial && sentence.UnparsedLocation is { } remainder)
         {
             nodes.Add(BuildStatement(partial));
             nodes.AddRange(sentence.PartialCoordinations.Select(coordination => BuildCoordination(coordination, false)));
             nodes.Add(new UnparsedTextNode(remainder));
         }
-        else if (!understood && sentence.Tokens.Any(token => token.Kind != TokenKind.Whitespace))
+        else if (!hasStructure && sentence.Tokens.Any(token => token.Kind != TokenKind.Whitespace))
             nodes.Add(new UnparsedTextNode(sentence.UnparsedLocation ?? sentence.Location));
         foreach (var recovery in sentence.Recoveries)
         {
@@ -328,6 +333,7 @@ public sealed class Parser
                 if (parsed.Fragment is { } recoveredFragment)
                     nodes.Add(new FragmentExpressionNode(recoveredFragment.Location, BuildEntity(recoveredFragment.Head),
                         recoveredFragment.Modifiers.Select(BuildModifier).ToArray(), recoveredFragment.Appositions.Select(BuildEntity).ToArray()));
+                if (parsed.Infinitive is { } recoveredInfinitive) nodes.Add(BuildInfinitive(recoveredInfinitive));
             }
             if (recovery.UnparsedLocation is { } unparsed) nodes.Add(new UnparsedTextNode(unparsed));
         }
@@ -358,9 +364,7 @@ public sealed class Parser
             Modifiers = clause.Modifiers.Select(BuildModifier).ToArray(),
             LeadIns = clause.LeadIns.Select(BuildAdverbial).ToArray(),
             Adjuncts = clause.Adjuncts.Select(BuildAdverbial).ToArray(),
-            Infinitives = clause.Infinitives.Select(infinitive => new InfinitiveExpressionNode(infinitive.Location, infinitive.Marker,
-                BuildAction(infinitive.Verb, []), infinitive.Object is null ? null : BuildEntity(infinitive.Object),
-                infinitive.Modifiers.Select(BuildModifier).ToArray()) { Conjunction = infinitive.Conjunction }).ToArray(),
+            Infinitives = clause.Infinitives.Select(BuildInfinitive).ToArray(),
             Subordinates = clause.Subordinates.Select(BuildSubordinate).ToArray(),
             Coordinations = clause.PredicateCoordinations.Select(coordination => BuildCoordination(coordination, true)).ToArray()
         };
@@ -376,12 +380,18 @@ public sealed class Parser
             Conjunction = phrase.Conjunction
         };
 
-    private static ActionExpressionNode BuildAction(VerbPhraseNode phrase, IReadOnlyList<Token> adverbs)
+    private static InfinitiveExpressionNode BuildInfinitive(InfinitiveNode infinitive) =>
+        new(infinitive.Location, infinitive.Marker, BuildAction(infinitive.Verb, [], isFinite: false),
+            infinitive.Object is null ? null : BuildEntity(infinitive.Object),
+            infinitive.Modifiers.Select(BuildModifier).ToArray()) { Conjunction = infinitive.Conjunction };
+
+    private static ActionExpressionNode BuildAction(VerbPhraseNode phrase, IReadOnlyList<Token> adverbs, bool isFinite = true)
     {
         var info = VerbAnalyzer.Analyze(phrase, adverbs);
         return new ActionExpressionNode(phrase.Location, phrase.Tokens, phrase.Head)
         {
-            Lemma = info.Lemma, Tense = info.Tense, Aspect = info.Aspect, IsNegated = info.IsNegated,
+            Lemma = info.Lemma, IsFinite = isFinite, Tense = isFinite ? info.Tense : Tense.Unspecified,
+            Aspect = info.Aspect, IsNegated = info.IsNegated,
             Modality = info.Modality, Certainty = info.Certainty, Voice = info.Voice
         };
     }

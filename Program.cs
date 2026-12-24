@@ -19,11 +19,14 @@ partial class Program
             string? rmdDirectory = null;
             string? corpusDirectory = null;
             int? limit = null;
+            int? analysisLimit = null;
             var rawWordNet = false;
             var rebuildWordNet = false;
             var verboseDiagnostics = false;
             string? wordNetCachePath = null;
             string? benchmarkPath = null;
+            string? analysisPath = null;
+            string? overviewPath = null;
             var jsonPath = "results.json";
             var jsonOptions = new AstJsonOptions();
             for (var i = 0; i < args.Length; i++)
@@ -40,6 +43,12 @@ partial class Program
                     corpusDirectory = args[++i];
                 else if (args[i] == "--limit" && limit is null && i + 1 < args.Length && int.TryParse(args[++i], out var parsedLimit) && parsedLimit > 0)
                     limit = parsedLimit;
+                else if (args[i] == "--analysis-limit" && analysisLimit is null && i + 1 < args.Length && int.TryParse(args[++i], out var parsedAnalysisLimit) && parsedAnalysisLimit > 0)
+                    analysisLimit = parsedAnalysisLimit;
+                else if (args[i] == "--analysis-out" && analysisPath is null && i + 1 < args.Length)
+                    analysisPath = args[++i];
+                else if (args[i] == "--analysis-overview-out" && overviewPath is null && i + 1 < args.Length)
+                    overviewPath = args[++i];
                 else if (args[i] == "--wordnet-raw" && !rawWordNet)
                     rawWordNet = true;
                 else if (args[i] == "--wordnet-rebuild" && !rebuildWordNet)
@@ -57,7 +66,7 @@ partial class Program
                 else if (args[i] == "--verbose-diagnostics")
                     verboseDiagnostics = true;
                 else
-                    throw new ArgumentException("Usage: HIVE [--input <file> | --text <text> | --rmd <directory> | --corpus <directory>] [--limit <count>] [--benchmark <file>] [--wordnet-raw | --wordnet-rebuild] [--wordnet-cache <file>] [--report <new-json-file>] [--json-out <file>] [--json-words] [--json-locations] [--verbose-diagnostics]");
+                    throw new ArgumentException("Usage: HIVE [--input <file> | --text <text> | --rmd <directory> | --corpus <directory>] [--limit <count>] [--analysis-limit <count>] [--analysis-out <new-json-file>] [--analysis-overview-out <new-json-file>] [--benchmark <file>] [--wordnet-raw | --wordnet-rebuild] [--wordnet-cache <file>] [--report <new-json-file>] [--json-out <file>] [--json-words] [--json-locations] [--verbose-diagnostics]");
             }
 
             if ((inputText is not null ? 1 : 0) + (inputPath is not null ? 1 : 0) + (rmdDirectory is not null ? 1 : 0) + (corpusDirectory is not null ? 1 : 0) > 1 ||
@@ -70,6 +79,36 @@ partial class Program
                 : rmdDirectory is not null ? FindRmdFiles(rmdDirectory, limit).Select(path => new SourceDocument("", path)).ToArray()
                 : inputText is not null ? new[] { new SourceDocument(inputText, null) }
                 : inputPath is null ? ReadSentences() : [DocumentReader.Read(inputPath)];
+
+            var pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            if (analysisPath is null && documentMode)
+            {
+                var directory = Path.GetDirectoryName(Path.GetFullPath(jsonPath))!;
+                analysisPath = Path.Combine(directory, "PostAnalysisResult.json");
+                for (var suffix = 1; File.Exists(analysisPath) || string.Equals(Path.GetFullPath(analysisPath), Path.GetFullPath(jsonPath), pathComparison); suffix++)
+                    analysisPath = Path.Combine(directory, $"PostAnalysisResult-{suffix}.json");
+            }
+            if (analysisPath is not null && (File.Exists(analysisPath) ||
+                string.Equals(Path.GetFullPath(analysisPath), Path.GetFullPath(jsonPath), pathComparison) ||
+                reportPath is not null && string.Equals(Path.GetFullPath(analysisPath), Path.GetFullPath(reportPath), pathComparison)))
+                throw new ArgumentException("The post-analysis output must be a new file distinct from the results and report paths.");
+            if (overviewPath is not null && analysisPath is null)
+                throw new ArgumentException("--analysis-overview-out requires post-analysis output.");
+            if (analysisPath is not null && overviewPath is null)
+            {
+                var directory = Path.GetDirectoryName(Path.GetFullPath(analysisPath))!;
+                var stem = Path.GetFileNameWithoutExtension(analysisPath) + ".overview";
+                overviewPath = Path.Combine(directory, stem + ".json");
+                for (var suffix = 1; File.Exists(overviewPath) ||
+                    string.Equals(Path.GetFullPath(overviewPath), Path.GetFullPath(jsonPath), pathComparison) ||
+                    reportPath is not null && string.Equals(Path.GetFullPath(overviewPath), Path.GetFullPath(reportPath), pathComparison); suffix++)
+                    overviewPath = Path.Combine(directory, $"{stem}-{suffix}.json");
+            }
+            if (overviewPath is not null && (File.Exists(overviewPath) ||
+                string.Equals(Path.GetFullPath(overviewPath), Path.GetFullPath(jsonPath), pathComparison) ||
+                string.Equals(Path.GetFullPath(overviewPath), Path.GetFullPath(analysisPath!), pathComparison) ||
+                reportPath is not null && string.Equals(Path.GetFullPath(overviewPath), Path.GetFullPath(reportPath), pathComparison)))
+                throw new ArgumentException("The post-analysis overview must be a new file distinct from other outputs.");
 
             var wordNetPath = Path.Combine(AppContext.BaseDirectory, "english-wordnet-2025", "oewn2025");
             WordNetDatabase database;
@@ -84,7 +123,9 @@ partial class Program
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HIVE", "wordnet-cache.bin");
                 var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
                 if (string.Equals(Path.GetFullPath(cachePath), Path.GetFullPath(jsonPath), comparison) ||
-                    reportPath is not null && string.Equals(Path.GetFullPath(cachePath), Path.GetFullPath(reportPath), comparison))
+                    reportPath is not null && string.Equals(Path.GetFullPath(cachePath), Path.GetFullPath(reportPath), comparison) ||
+                    analysisPath is not null && string.Equals(Path.GetFullPath(cachePath), Path.GetFullPath(analysisPath), comparison) ||
+                    overviewPath is not null && string.Equals(Path.GetFullPath(cachePath), Path.GetFullPath(overviewPath), comparison))
                     throw new ArgumentException("The WordNet cache path must differ from output and report paths.");
                 var loaded = WordNetCache.Read(wordNetPath, cachePath, rebuildWordNet);
                 database = loaded.Database;
@@ -182,7 +223,7 @@ partial class Program
             Console.WriteLine("Coverage is heuristic, not a correctness score.");
             Console.WriteLine($"Unmapped tables/math: {unmappedCount}");
             Console.WriteLine($"Unparsed block ranges: {unparsedBlockCount}");
-            var analysis = analyzer.Complete();
+            var analysis = analyzer.Complete(limit: analysisLimit ?? 10);
             Console.WriteLine($"Analyzed documents: {analysis.Documents}/{documents.Length}, tokens: {analysis.Tokens}, unknown-word tokens: {analysis.UnknownTokens}");
             Console.WriteLine($"Unknown-word analysis: {analysis.UnknownTokens - analysis.FilteredUnknownTokens} retained, {analysis.FilteredUnknownTokens} filtered" +
                 (analysis.FilteredReasons.Count > 0 ? $" ({string.Join(", ", analysis.FilteredReasons.Select(item => $"{item.Value}: {item.Count}"))})" : ""));
@@ -206,6 +247,9 @@ partial class Program
             }
             PrintPatterns("Repeated unknown sequences", analysis.UnknownSequences);
             PrintPatterns("Repeated unparsed token patterns", analysis.UnparsedPatterns);
+            PrintPatterns("Lexical sequences (possible word classes, not resolved roles)", analysis.LexicalPatterns);
+            PrintPatterns("Lexical sequences in unparsed spans", analysis.UnparsedLexicalPatterns);
+            PrintPatterns("Lexical sequences containing quotes", analysis.QuotedLexicalPatterns);
             if (analysis.UnparsedStarts.Count > 0)
                 Console.WriteLine("Frequent unparsed starts: " + string.Join(", ", analysis.UnparsedStarts.Select(item => $"{item.Value} ({item.Count})")));
             if (diagnosticCounts.Count > 0)
@@ -226,6 +270,24 @@ partial class Program
             Console.WriteLine($"Results JSON: {Path.GetFullPath(jsonPath)}");
             if (reportPath is not null)
                 FailureReport.Write(reportPath, failures);
+            if (analysisPath is not null)
+            {
+                var detail = analyzer.CompleteDetailed();
+                using var output = new FileStream(analysisPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                JsonSerializer.Serialize(output, detail, new JsonSerializerOptions
+                {
+                    PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+                    WriteIndented = false
+                });
+                Console.WriteLine($"Post-analysis JSON: {Path.GetFullPath(analysisPath)}");
+                using var overview = new FileStream(overviewPath!, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                JsonSerializer.Serialize(overview, detail.Overview(), new JsonSerializerOptions
+                {
+                    PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+                    WriteIndented = true
+                });
+                Console.WriteLine($"Post-analysis overview: {Path.GetFullPath(overviewPath!)}");
+            }
             return 0;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException

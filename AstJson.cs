@@ -18,12 +18,7 @@ public sealed class AstJson(AstJsonOptions? options = null)
     {
         ["text"] = document.Text,
         ["contents"] = Array(document.Contents, ConvertNode),
-        ["entities"] = Array(document.Entities, entity => WithLocation(new JsonObject
-        {
-            ["id"] = entity.MentionId,
-            ["text"] = entity.Text,
-            ["candidateAntecedents"] = Array(entity.CandidateAntecedents, candidate => JsonValue.Create(candidate.MentionId))
-        }, entity.Location)),
+        ["entities"] = Array(document.Entities, ConvertEntityReference),
         ["unmappedMath"] = Array(document.UnmappedMath, ConvertNode),
         ["diagnostics"] = Array(document.Diagnostics, diagnostic => WithLocation(new JsonObject
         {
@@ -32,6 +27,19 @@ public sealed class AstJson(AstJsonOptions? options = null)
             ["text"] = diagnostic.Text
         }, diagnostic.Location))
     };
+
+    private JsonObject ConvertEntityReference(EntityExpressionNode entity)
+    {
+        var json = new JsonObject
+        {
+            ["id"] = entity.MentionId,
+            ["text"] = entity.Text,
+            ["candidateAntecedents"] = Array(entity.CandidateAntecedents, candidate => JsonValue.Create(candidate.MentionId))
+        };
+        if (entity.ContainsUnknownWords) json["containsUnknownWords"] = true;
+        if (entity.IsInferred) json["isInferred"] = true;
+        return WithLocation(json, entity.Location);
+    }
 
     private JsonObject ConvertSentence(SentenceNode sentence)
     {
@@ -105,6 +113,31 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 json["type"] = "NumberLiteral";
                 json["text"] = number.Text;
                 json["value"] = number.Value;
+                break;
+            case IdentifierLiteralNode identifier:
+                json["type"] = "IdentifierLiteral";
+                json["text"] = identifier.Text;
+                break;
+            case QuotedTextLiteralNode quoted:
+                json["type"] = "QuotedTextLiteral";
+                json["text"] = quoted.Text;
+                json["content"] = quoted.Content;
+                break;
+            case LiteralRangeNode range:
+                json["type"] = "LiteralRange";
+                json["text"] = range.Text;
+                json["from"] = ConvertNode(range.From);
+                json["to"] = ConvertNode(range.To);
+                break;
+            case PercentageLiteralNode percentage:
+                json["type"] = "PercentageLiteral";
+                json["text"] = percentage.Text;
+                json["value"] = percentage.Value;
+                break;
+            case TimeLiteralNode time:
+                json["type"] = "TimeLiteral";
+                json["text"] = time.Text;
+                json["value"] = time.Value.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
                 break;
             case DateLiteralNode date:
                 json["type"] = "DateLiteral";
@@ -221,6 +254,8 @@ public sealed class AstJson(AstJsonOptions? options = null)
             case EntityExpressionNode entity:
                 json["type"] = "EntityExpression";
                 json["text"] = entity.Text;
+                if (entity.ContainsUnknownWords) json["containsUnknownWords"] = true;
+                if (entity.IsInferred) json["isInferred"] = true;
                 if (entity.MentionId > 0) json["mentionId"] = entity.MentionId;
                 if (entity.CandidateAntecedents.Count > 0)
                     json["candidateAntecedents"] = Array(entity.CandidateAntecedents, candidate => JsonValue.Create(candidate.MentionId));
@@ -236,6 +271,7 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 json["text"] = action.Text;
                 if (action.Head is not null) json["head"] = action.Head.Text;
                 if (_options.IncludeWords && action.Lemma is not null) json["lemma"] = action.Lemma;
+                if (!action.IsFinite) json["isFinite"] = false;
                 json["tense"] = action.Tense.ToString();
                 if (action.Aspect != Aspect.Simple) json["aspect"] = action.Aspect.ToString();
                 if (action.IsNegated) json["negated"] = true;
@@ -259,6 +295,7 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 if (adverbial.Clause is not null) json["clause"] = ConvertNode(adverbial.Clause);
                 break;
             case InfinitiveExpressionNode infinitive:
+                json["type"] = "InfinitiveExpression";
                 if (infinitive.Conjunction is not null) json["conjunction"] = infinitive.Conjunction.Text;
                 json["marker"] = infinitive.Marker.Text;
                 json["action"] = ConvertNode(infinitive.Action);

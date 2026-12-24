@@ -2,7 +2,7 @@ namespace HIVE;
 
 public abstract record AstNode(Location Location);
 
-public enum Tense { Present, Past, Future }
+public enum Tense { Present, Past, Future, Unspecified }
 public enum Aspect { Simple, Progressive, Perfect }
 public enum Modality { None, Ability, Possibility, Necessity, Obligation, Hypothetical }
 public enum Certainty { Certain, Probable, Possible }
@@ -85,6 +85,11 @@ public sealed record AssociationNode(Location Location, InlineNode Link, Token S
 
 public abstract record LiteralNode(Location Location, string Text) : AstNode(Location);
 public sealed record NumberLiteralNode(Location Location, string Text, decimal Value) : LiteralNode(Location, Text);
+public sealed record IdentifierLiteralNode(Location Location, string Text) : LiteralNode(Location, Text);
+public sealed record QuotedTextLiteralNode(Location Location, string Text, string Content) : LiteralNode(Location, Text);
+public sealed record LiteralRangeNode(Location Location, string Text, LiteralNode From, LiteralNode To) : LiteralNode(Location, Text);
+public sealed record PercentageLiteralNode(Location Location, string Text, decimal Value) : LiteralNode(Location, Text);
+public sealed record TimeLiteralNode(Location Location, string Text, TimeOnly Value) : LiteralNode(Location, Text);
 public sealed record DateLiteralNode(Location Location, string Text, IReadOnlyList<DateOnly> Candidates) : LiteralNode(Location, Text)
 {
     public DateOnly? Value => Candidates.Count == 1 ? Candidates[0] : null;
@@ -112,6 +117,8 @@ public sealed record EntityExpressionNode(Location Location, IReadOnlyList<Token
     : AstNode(Location)
 {
     public string Text => string.Concat(Tokens.Select(token => token.Text));
+    public bool ContainsUnknownWords => Tokens.Any(token => token.Kind == TokenKind.UnknownWord);
+    public bool IsInferred => Tokens.Any(token => token.Kind == TokenKind.UnknownWord && !TokenCursor.IsNominalHead(token));
     public IReadOnlyList<Token> Determiners { get; init; } = [];
     public IReadOnlyList<Token> Descriptors { get; init; } = [];
     public IReadOnlyList<PrepositionalModifierNode> Modifiers { get; init; } = [];
@@ -126,6 +133,7 @@ public sealed record ActionExpressionNode(Location Location, IReadOnlyList<Token
 {
     public string Text => string.Concat(Tokens.Select(token => token.Text));
     public string? Lemma { get; init; }
+    public bool IsFinite { get; init; } = true;
     public Tense Tense { get; init; }
     public Aspect Aspect { get; init; }
     public bool IsNegated { get; init; }

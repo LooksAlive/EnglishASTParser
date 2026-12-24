@@ -30,6 +30,7 @@ public sealed class GrammarParser
                 Clause = complete ? parsed?.Clause : null,
                 Coordinations = complete ? parsed!.Coordinations : [],
                 Fragment = complete ? parsed?.Fragment : null,
+                Infinitive = parsed?.Infinitive,
                 PartialClause = complete ? null : parsed?.Clause,
                 PartialCoordinations = complete ? [] : parsed?.Coordinations ?? [],
                 UnparsedLocation = recovery.Remainder,

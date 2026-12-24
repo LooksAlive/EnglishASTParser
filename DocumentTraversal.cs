@@ -9,7 +9,7 @@ public static class DocumentTraversal
                 foreach (var entity in Entities(node)) yield return entity;
     }
 
-    private static IEnumerable<EntityExpressionNode> Entities(AstNode node)
+    internal static IEnumerable<EntityExpressionNode> Entities(AstNode node)
     {
         switch (node)
         {
@@ -48,6 +48,12 @@ public static class DocumentTraversal
                 break;
             case PrepositionalModifierNode modifier:
                 foreach (var child in Entities(modifier.Object)) yield return child;
+                break;
+            case InfinitiveExpressionNode infinitive:
+                if (infinitive.Object is not null)
+                    foreach (var child in Entities(infinitive.Object)) yield return child;
+                foreach (var modifier in infinitive.Modifiers)
+                    foreach (var child in Entities(modifier)) yield return child;
                 break;
             case CoordinatedActionNode coordination:
                 foreach (var child in Entities(coordination.Statement)) yield return child;

@@ -1,8 +1,15 @@
 namespace HIVE;
 
 public sealed record FrequencySummary(string Value, int Count);
-public sealed record AnalysisExample(string? Source, string Text);
-public sealed record PatternSummary(string Pattern, int Count, int Documents, AnalysisExample? Example);
+public sealed record AnalysisExample(string? Source, string Text)
+{
+    public Location? Location { get; init; }
+}
+public sealed record PatternSummary(string Pattern, int Count, int Documents,
+    [property: System.Text.Json.Serialization.JsonIgnore] AnalysisExample? Example)
+{
+    public IReadOnlyList<AnalysisExample> Examples { get; init; } = [];
+}
 public sealed record SpellingCluster(IReadOnlyList<FrequencySummary> Variants);
 public sealed record UnknownTokenSummary(string Text, int Count, string Category, IReadOnlyList<string> SimilarWords)
 {
@@ -14,17 +21,35 @@ public sealed record CorpusAnalysis(int Documents, int Tokens, int UnknownTokens
     IReadOnlyList<FrequencySummary> UnknownCategories, IReadOnlyList<FrequencySummary> UnparsedStarts,
     IReadOnlyList<FrequencySummary> GrammarStructures, int EntityMentions, int FilteredUnknownTokens,
     IReadOnlyList<FrequencySummary> FilteredReasons, IReadOnlyList<PatternSummary> UnknownSequences,
-    IReadOnlyList<PatternSummary> UnparsedPatterns, IReadOnlyList<SpellingCluster> SpellingClusters);
+    IReadOnlyList<PatternSummary> UnparsedPatterns, IReadOnlyList<SpellingCluster> SpellingClusters)
+{
+    public IReadOnlyList<PatternSummary> LexicalPatterns { get; init; } = [];
+    public IReadOnlyList<PatternSummary> UnparsedLexicalPatterns { get; init; } = [];
+    public IReadOnlyList<PatternSummary> QuotedLexicalPatterns { get; init; } = [];
+    public IReadOnlyList<PatternSummary> UnparsedAbstractPatterns { get; init; } = [];
+    public IReadOnlyList<PatternSummary> UnparsedBlockLexicalPatterns { get; init; } = [];
+    public IReadOnlyList<PatternSummary> UnparsedBlockAbstractPatterns { get; init; } = [];
+    public IReadOnlyList<PatternSummary> UnparsedWildcardPatterns { get; init; } = [];
+    public IReadOnlyList<PatternSummary> UnparsedBlockWildcardPatterns { get; init; } = [];
+}
 
-public sealed class CorpusAnalyzer
+public sealed partial class CorpusAnalyzer
 {
     private readonly Dictionary<string, int> _unknown = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, int> _knownWords = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, int> _unparsedStarts = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, int> _unknownDocuments = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, List<AnalysisExample>> _unknownExamples = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, int> _filteredReasons = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PatternStats> _unknownSequences = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, PatternStats> _unparsedPatterns = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, PatternStats> _lexicalPatterns = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PatternStats> _unparsedLexicalPatterns = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PatternStats> _unparsedAbstractPatterns = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PatternStats> _unparsedBlockLexicalPatterns = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PatternStats> _unparsedBlockAbstractPatterns = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PatternStats> _unparsedWildcardPatterns = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PatternStats> _unparsedBlockWildcardPatterns = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _structures = new(StringComparer.Ordinal);
     private int _documents;
     private int _tokens;
@@ -69,6 +94,7 @@ public sealed class CorpusAnalyzer
         {
             var token = document.Tokens[index];
             while (imageIndex < mergedImages.Count && mergedImages[imageIndex].End <= token.Location.Start) imageIndex++;
+            if (token.Kind == TokenKind.Word) _knownWords[token.Text] = _knownWords.GetValueOrDefault(token.Text) + 1;
             if (token.Kind != TokenKind.UnknownWord) continue;
             _unknownTokens++;
             var reason = imageIndex < mergedImages.Count && token.Location.Start >= mergedImages[imageIndex].Start &&
@@ -84,12 +110,18 @@ public sealed class CorpusAnalyzer
             _unknown[token.Text] = _unknown.GetValueOrDefault(token.Text) + 1;
             if (seenUnknown.Add(token.Text)) _unknownDocuments[token.Text] = _unknownDocuments.GetValueOrDefault(token.Text) + 1;
             if (!_unknownExamples.TryGetValue(token.Text, out var examples)) _unknownExamples[token.Text] = examples = [];
-            if (examples.Count < 2) examples.Add(new AnalysisExample(source, Context(document.Text, token.Location)));
+            if (examples.Count < 2 && (source is null || examples.All(example => example.Source != source)))
+                examples.Add(new AnalysisExample(source, Context(document.Text, token.Location)) { Location = token.Location });
         }
         var seenSequences = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenPatterns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenLexical = new HashSet<string>(StringComparer.Ordinal);
+        var seenUnparsedLexical = new HashSet<string>(StringComparer.Ordinal);
+        var seenUnparsedAbstract = new HashSet<string>(StringComparer.Ordinal);
+        var seenUnparsedWildcard = new HashSet<string>(StringComparer.Ordinal);
         foreach (var sentence in document.Sentences)
         {
+            ObserveLexical(sentence.Tokens, _lexicalPatterns, seenLexical, filteredLocations, source, document.Text);
             var run = new Queue<Token>();
             foreach (var token in sentence.Tokens)
             {
@@ -115,6 +147,13 @@ public sealed class CorpusAnalyzer
             }
             foreach (var unparsed in sentence.Nodes.OfType<UnparsedTextNode>())
             {
+                ObserveLexical(sentence.Tokens.Where(token => token.Location.Start >= unparsed.Location.Start &&
+                    token.Location.End <= unparsed.Location.End), _unparsedLexicalPatterns, seenUnparsedLexical,
+                    filteredLocations, source, document.Text, 1);
+                ObserveLexical(sentence.Tokens.Where(token => token.Location.Start >= unparsed.Location.Start &&
+                    token.Location.End <= unparsed.Location.End), _unparsedAbstractPatterns, seenUnparsedAbstract,
+                    filteredLocations, source, document.Text, 1, abstractKinds: true,
+                    _unparsedWildcardPatterns, seenUnparsedWildcard);
                 var first = sentence.Tokens.FirstOrDefault(token => token.Location.End > unparsed.Location.Start &&
                     token.Location.Start < unparsed.Location.End && token.Kind != TokenKind.Whitespace);
                 if (first is not null)
@@ -129,11 +168,22 @@ public sealed class CorpusAnalyzer
                 }
             }
         }
+        var seenBlockLexical = new HashSet<string>(StringComparer.Ordinal);
+        var seenBlockAbstract = new HashSet<string>(StringComparer.Ordinal);
+        var seenBlockWildcard = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var block in DocumentCoverage.UnparsedBlocks(document))
+        {
+            var tokens = TokensInRange(document.Tokens, block.Location);
+            ObserveLexical(tokens, _unparsedBlockLexicalPatterns, seenBlockLexical, filteredLocations, source, document.Text, 1);
+            ObserveLexical(tokens, _unparsedBlockAbstractPatterns, seenBlockAbstract, filteredLocations, source, document.Text, 1,
+                abstractKinds: true, _unparsedBlockWildcardPatterns, seenBlockWildcard);
+        }
     }
 
-    public CorpusAnalysis Complete(WordNetDatabase? wordNet = null, int limit = 10)
+    public CorpusAnalysis Complete(WordNetDatabase? wordNet = null, int limit = 10, int minimumPatternOccurrences = 2)
     {
         if (limit < 0) throw new ArgumentOutOfRangeException(nameof(limit));
+        if (minimumPatternOccurrences < 1) throw new ArgumentOutOfRangeException(nameof(minimumPatternOccurrences));
         var topWords = _unknown.OrderByDescending(item => item.Value).ThenBy(item => item.Key, StringComparer.OrdinalIgnoreCase)
             .Take(limit).ToArray();
         var keys = topWords.Where(item => item.Key.Length is >= 3 and <= 32 && item.Key.All(char.IsLetter))
@@ -159,29 +209,124 @@ public sealed class CorpusAnalyzer
         return new CorpusAnalysis(_documents, _tokens, _unknownTokens, _understood, _partial, _unparsed,
             words, categories, starts, structures, _entityMentions, _filteredUnknownTokens,
             _filteredReasons.OrderByDescending(item => item.Value).Select(item => new FrequencySummary(item.Key, item.Value)).ToArray(),
-            Summaries(_unknownSequences, limit), Summaries(_unparsedPatterns, limit), Clusters(limit));
+            Summaries(_unknownSequences, limit, minimumPatternOccurrences), Summaries(_unparsedPatterns, limit, minimumPatternOccurrences), Clusters(limit))
+        {
+            LexicalPatterns = Summaries(_lexicalPatterns, limit, minimumPatternOccurrences),
+            UnparsedLexicalPatterns = Summaries(_unparsedLexicalPatterns, limit, minimumPatternOccurrences),
+            QuotedLexicalPatterns = Summaries(_lexicalPatterns.Where(item => item.Key.Split(' ').Contains("Quote")), limit, minimumPatternOccurrences),
+            UnparsedAbstractPatterns = Summaries(_unparsedAbstractPatterns, limit, minimumPatternOccurrences),
+            UnparsedBlockLexicalPatterns = Summaries(_unparsedBlockLexicalPatterns, limit, minimumPatternOccurrences),
+            UnparsedBlockAbstractPatterns = Summaries(_unparsedBlockAbstractPatterns, limit, minimumPatternOccurrences),
+            UnparsedWildcardPatterns = Summaries(_unparsedWildcardPatterns, limit, minimumPatternOccurrences),
+            UnparsedBlockWildcardPatterns = Summaries(_unparsedBlockWildcardPatterns, limit, minimumPatternOccurrences)
+        };
+    }
+
+    private static IReadOnlyList<Token> TokensInRange(IReadOnlyList<Token> tokens, Location location)
+    {
+        var lower = 0;
+        var upper = tokens.Count;
+        while (lower < upper)
+        {
+            var middle = lower + (upper - lower) / 2;
+            if (tokens[middle].Location.Start < location.Start) lower = middle + 1;
+            else upper = middle;
+        }
+        var result = new List<Token>();
+        for (var index = lower; index < tokens.Count && tokens[index].Location.Start < location.End; index++)
+            if (tokens[index].Location.End <= location.End) result.Add(tokens[index]);
+        return result;
+    }
+
+    private static void ObserveLexical(IEnumerable<Token> tokens, Dictionary<string, PatternStats> groups,
+        HashSet<string> seen, HashSet<Location> filtered, string? source, string text, int minimumSize = 3, bool abstractKinds = false,
+        Dictionary<string, PatternStats>? wildcardGroups = null, HashSet<string>? wildcardSeen = null)
+    {
+        var window = new Queue<(Token Token, string Shape)>();
+        foreach (var token in tokens)
+        {
+            if (token.Kind == TokenKind.Formatting) continue;
+            if (token.Kind == TokenKind.Whitespace)
+            {
+                if (token.Text.Any(character => character is '\r' or '\n' or '\u0085' or '\u2028' or '\u2029')) window.Clear();
+                continue;
+            }
+            if (filtered.Contains(token.Location) || token.Kind == TokenKind.Opaque) { window.Clear(); continue; }
+            var shape = abstractKinds ? AbstractShape(token) : LexicalShape(token);
+            if (shape == "Symbol") { window.Clear(); continue; }
+            window.Enqueue((token, shape));
+            if (window.Count > 4) window.Dequeue();
+            var items = window.ToArray();
+            for (var size = minimumSize; size <= items.Length; size++)
+            {
+                var selected = items[^size..];
+                var pattern = string.Join(" ", selected.Select(item => item.Shape));
+                var span = new Location(selected[0].Token.Location.Start, selected[^1].Token.Location.End - selected[0].Token.Location.Start);
+                Record(groups, seen, pattern, source, text, span);
+                if (wildcardGroups is not null && wildcardSeen is not null)
+                    for (var wildcard = 1; wildcard < selected.Length - 1; wildcard++)
+                    {
+                        var generalized = string.Join(" ", selected.Select((item, index) => index == wildcard ? "*" : item.Shape));
+                        Record(wildcardGroups, wildcardSeen, generalized, source, text, span);
+                    }
+            }
+        }
+    }
+
+    private static string LexicalShape(Token token)
+    {
+        if (token.Text is "\"" or "\u201c" or "\u201d") return "Quote";
+        if (token.Kind == TokenKind.UnknownWord) return "Unknown";
+        if (token.Kind == TokenKind.Number) return "Number";
+        if (token.Kind == TokenKind.Word)
+        {
+            var kinds = token.Words.Select(word => word.Kind).Distinct().Order().Select(kind => kind.ToString()).ToArray();
+            return kinds.Length == 0 ? "Word" : string.Join("|", kinds);
+        }
+        return token.Text is "." or "," or ":" or ";" or "-" or "/" or "(" or ")" or "%" ? token.Text : "Symbol";
+    }
+
+    private static string AbstractShape(Token token)
+    {
+        if (token.Kind != TokenKind.Word) return LexicalShape(token);
+        var groups = token.Words.Select(word => word.Kind switch
+        {
+            WordKind.Noun or WordKind.Pronoun => "Nominal",
+            WordKind.Verb => "Predicate",
+            WordKind.Adjective or WordKind.Adverb => "Modifier",
+            WordKind.Preposition or WordKind.Particle => "Relation",
+            _ => word.Kind.ToString()
+        }).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        return groups.Length == 0 ? "Word" : string.Join("|", groups);
     }
 
     private sealed class PatternStats
     {
         public int Count { get; set; }
         public int Documents { get; set; }
-        public AnalysisExample? Example { get; set; }
+        public List<AnalysisExample> Examples { get; } = [];
     }
 
     private static void Record(Dictionary<string, PatternStats> groups, HashSet<string> seen, string pattern,
         string? source, string text, Location location)
     {
-        if (!groups.TryGetValue(pattern, out var item))
-            groups[pattern] = item = new PatternStats { Example = new AnalysisExample(source, Context(text, location)) };
+        if (!groups.TryGetValue(pattern, out var item)) groups[pattern] = item = new PatternStats();
         item.Count++;
-        if (seen.Add(pattern)) item.Documents++;
+        if (seen.Add(pattern))
+        {
+            item.Documents++;
+            if (item.Examples.Count < 3)
+                item.Examples.Add(new AnalysisExample(source, Context(text, location)) { Location = location });
+        }
     }
 
-    private static PatternSummary[] Summaries(Dictionary<string, PatternStats> groups, int limit) => groups
-        .Where(item => item.Value.Count > 1).OrderByDescending(item => item.Value.Count)
+    private static PatternSummary[] Summaries(IEnumerable<KeyValuePair<string, PatternStats>> groups, int limit, int minimumOccurrences) => groups
+        .Where(item => item.Value.Count >= minimumOccurrences).OrderByDescending(item => item.Value.Count)
         .ThenBy(item => item.Key, StringComparer.OrdinalIgnoreCase).Take(limit)
-        .Select(item => new PatternSummary(item.Key, item.Value.Count, item.Value.Documents, item.Value.Example)).ToArray();
+        .Select(item => new PatternSummary(item.Key, item.Value.Count, item.Value.Documents, item.Value.Examples.FirstOrDefault())
+        {
+            Examples = item.Value.Examples.ToArray()
+        }).ToArray();
 
     private IReadOnlyList<SpellingCluster> Clusters(int limit)
     {

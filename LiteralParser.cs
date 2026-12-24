@@ -32,7 +32,11 @@ public static class LiteralParser
                 index = citationEnd + 1;
                 continue;
             }
-            if (TryDate(tokens, index, out var date, out var end))
+            if (TryIdentifier(tokens, index, out var identifier, out var end))
+                result.Add(identifier!);
+            else if (TryTime(tokens, index, out var time, out end))
+                result.Add(time!);
+            else if (TryDate(tokens, index, out var date, out end))
                 result.Add(date!);
             else if (TryNumber(tokens, index, out var number, out end))
             {
@@ -40,6 +44,11 @@ public static class LiteralParser
                 {
                     result.Add(temperature!);
                     end = temperatureEnd;
+                }
+                else if (TryPercentage(tokens, index, end, number!, out var percentage, out var percentageEnd))
+                {
+                    result.Add(percentage!);
+                    end = percentageEnd;
                 }
                 else result.Add(number!);
             }
@@ -50,7 +59,114 @@ public static class LiteralParser
             }
             index = end;
         }
+        result.AddRange(Ranges(tokens, result));
+        result.AddRange(QuotedTexts(tokens));
+        return result.OrderBy(literal => literal.Location.Start).ThenByDescending(literal => literal.Location.Length).ToArray();
+    }
+
+    private static IReadOnlyList<LiteralRangeNode> Ranges(IReadOnlyList<Token> tokens, IReadOnlyList<LiteralNode> literals)
+    {
+        if (literals.Count < 2 || tokens.Count == 0) return [];
+        var text = Text(tokens, 0, tokens.Count);
+        var offset = tokens[0].Location.Start;
+        var result = new List<LiteralRangeNode>();
+        for (var index = 0; index + 1 < literals.Count; index++)
+        {
+            var from = literals[index];
+            var to = literals[index + 1];
+            if (from.GetType() != to.GetType() || from is not (NumberLiteralNode or DateLiteralNode or TimeLiteralNode or PercentageLiteralNode or TemperatureLiteralNode)) continue;
+            var separatorStart = from.Location.End - offset;
+            var separatorLength = to.Location.Start - from.Location.End;
+            if (separatorLength < 4 || separatorStart < 0 || separatorStart + separatorLength > text.Length) continue;
+            var separator = text.Substring(separatorStart, separatorLength);
+            if (separator[0] is not (' ' or '\t') || separator[^1] is not (' ' or '\t') ||
+                !separator.Trim(' ', '\t').Equals("to", StringComparison.OrdinalIgnoreCase)) continue;
+            var location = new Location(from.Location.Start, to.Location.End - from.Location.Start);
+            result.Add(new LiteralRangeNode(location, text.Substring(location.Start - offset, location.Length), from, to));
+        }
         return result;
+    }
+
+    private static IReadOnlyList<QuotedTextLiteralNode> QuotedTexts(IReadOnlyList<Token> tokens)
+    {
+        var result = new List<QuotedTextLiteralNode>();
+        int? opening = null;
+        string? closing = null;
+        for (var index = 0; index < tokens.Count; index++)
+        {
+            var token = tokens[index];
+            if (token.Kind == TokenKind.Opaque || token.Kind == TokenKind.Whitespace &&
+                token.Text.Any(character => character is '\r' or '\n' or '\u0085' or '\u2028' or '\u2029'))
+            {
+                opening = null;
+                continue;
+            }
+            if (token.Text is not ("\"" or "\u201c" or "\u201d") || Escaped(tokens, index)) continue;
+            if (opening is null)
+            {
+                if (token.Text == "\u201d") continue;
+                opening = index;
+                closing = token.Text == "\u201c" ? "\u201d" : "\"";
+            }
+            else if (token.Text == closing)
+            {
+                var text = Text(tokens, opening.Value, index + 1);
+                result.Add(new QuotedTextLiteralNode(Span(tokens, opening.Value, index + 1), text, text[1..^1]));
+                opening = null;
+            }
+            else if (token.Text == "\u201c") opening = null;
+        }
+        return result;
+    }
+
+    private static bool Escaped(IReadOnlyList<Token> tokens, int index)
+    {
+        var count = 0;
+        for (var previous = index - 1; previous >= 0 && Adjacent(tokens, previous, previous + 1) && tokens[previous].Text == "\\"; previous--)
+            count++;
+        return count % 2 != 0;
+    }
+
+    private static bool TryIdentifier(IReadOnlyList<Token> tokens, int start, out IdentifierLiteralNode? identifier, out int end)
+    {
+        identifier = null;
+        end = start;
+        if (!StartsAtBoundary(tokens, start) || start > 0 && Adjacent(tokens, start - 1, start) && tokens[start - 1].Text == "-") return false;
+        var index = start;
+        while (index < tokens.Count && (index == start || Adjacent(tokens, index - 1, index)) &&
+            tokens[index].Kind is TokenKind.Word or TokenKind.UnknownWord or TokenKind.Number or TokenKind.Punctuation or TokenKind.Symbol &&
+            tokens[index].Text.All(character => char.IsAsciiLetterOrDigit(character) || character == '-')) index++;
+        if (index == start) return false;
+        var text = Text(tokens, start, index);
+        var groups = text.Split('-');
+        if (groups.Length < 2 || groups[0].Length is < 2 or > 16 || !char.IsAsciiLetterUpper(groups[0][0]) ||
+            !groups[0].All(character => char.IsAsciiLetterUpper(character) || char.IsAsciiDigit(character)) ||
+            groups.Skip(1).Any(group => group.Length == 0) || !groups.Skip(1).Any(group => group.Any(char.IsAsciiDigit)) ||
+            groups.Length == 2 && (groups[1].Length > 8 || !groups[1].All(char.IsAsciiDigit))) return false;
+        end = index;
+        identifier = new IdentifierLiteralNode(Span(tokens, start, end), text);
+        return true;
+    }
+
+    private static bool TryTime(IReadOnlyList<Token> tokens, int start, out TimeLiteralNode? time, out int end)
+    {
+        time = null;
+        end = start;
+        if (!StartsAtBoundary(tokens, start) || start > 0 && tokens[start - 1].Text == ":" && Adjacent(tokens, start - 1, start) ||
+            !IsDigits(tokens, start) || tokens[start].Text.Length > 2 ||
+            start + 2 >= tokens.Count || tokens[start + 1].Text != ":" || !Adjacent(tokens, start, start + 1) ||
+            !IsDigits(tokens, start + 2) || tokens[start + 2].Text.Length != 2 || !Adjacent(tokens, start + 1, start + 2) ||
+            !int.TryParse(tokens[start].Text, NumberStyles.None, CultureInfo.InvariantCulture, out var hour) || hour is < 1 or > 12 ||
+            !int.TryParse(tokens[start + 2].Text, NumberStyles.None, CultureInfo.InvariantCulture, out var minute) || minute > 59)
+            return false;
+        var index = start + 3;
+        SkipHorizontalSpace(tokens, ref index);
+        if (index >= tokens.Count || !(tokens[index].Text.Equals("AM", StringComparison.OrdinalIgnoreCase) ||
+            tokens[index].Text.Equals("PM", StringComparison.OrdinalIgnoreCase)) || !EndsAtBoundary(tokens, index + 1)) return false;
+        var afternoon = tokens[index].Text.Equals("PM", StringComparison.OrdinalIgnoreCase);
+        end = index + 1;
+        time = new TimeLiteralNode(Span(tokens, start, end), Text(tokens, start, end), new TimeOnly(hour % 12 + (afternoon ? 12 : 0), minute));
+        return true;
     }
 
     private static bool TryDate(IReadOnlyList<Token> tokens, int start, out DateLiteralNode? date, out int end)
@@ -140,6 +256,19 @@ public static class LiteralParser
             return false;
         end = index;
         number = new NumberLiteralNode(Span(tokens, start, end), text, value);
+        return true;
+    }
+
+    private static bool TryPercentage(IReadOnlyList<Token> tokens, int start, int numberEnd, NumberLiteralNode number,
+        out PercentageLiteralNode? percentage, out int end)
+    {
+        percentage = null;
+        end = numberEnd;
+        var index = numberEnd;
+        SkipHorizontalSpace(tokens, ref index);
+        if (index >= tokens.Count || tokens[index].Text != "%" || !EndsAtBoundary(tokens, index + 1)) return false;
+        end = index + 1;
+        percentage = new PercentageLiteralNode(Span(tokens, start, end), Text(tokens, start, end), number.Value);
         return true;
     }
 

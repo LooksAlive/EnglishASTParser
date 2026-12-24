@@ -158,12 +158,18 @@ public sealed class PipelineTests
             File.WriteAllBytes(Path.Combine(directory, "a-bad" + extension), [0xff, 0xff]);
             File.WriteAllText(Path.Combine(directory, "b-good" + extension), "Cats sleep.");
             var output = Path.Combine(directory, "results.json");
+            File.WriteAllText(Path.Combine(directory, "PostAnalysisResult.json"), "existing report");
             Assert.Equal(0, HIVE.Program.Main([option, directory, "--wordnet-raw", "--json-out", output]));
             using var json = JsonDocument.Parse(File.ReadAllText(output));
             Assert.Equal(2, json.RootElement.GetArrayLength());
             Assert.False(json.RootElement[0].GetProperty("passed").GetBoolean());
             Assert.True(json.RootElement[0].TryGetProperty("error", out _));
             Assert.Equal("Cats sleep.", json.RootElement[1].GetProperty("document").GetProperty("text").GetString());
+            Assert.Equal("existing report", File.ReadAllText(Path.Combine(directory, "PostAnalysisResult.json")));
+            using var analysis = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "PostAnalysisResult-1.json")));
+            Assert.Equal(1, analysis.RootElement.GetProperty("analysis").GetProperty("documents").GetInt32());
+            using var overview = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "PostAnalysisResult-1.overview.json")));
+            Assert.Equal(1, overview.RootElement.GetProperty("documents").GetInt32());
         }
         finally
         {
@@ -359,6 +365,72 @@ public sealed class PipelineTests
         var analyzer = new CorpusAnalyzer();
         analyzer.Observe(document);
         Assert.Empty(analyzer.Complete().UnknownSequences);
+    }
+
+    [Fact]
+    public void CorpusAnalyzerReportsPossibleLexicalClassesWithoutCrossingSentences()
+    {
+        var document = ParseDocument("The cat sleeps. The cat sleeps.");
+        var analyzer = new CorpusAnalyzer();
+        analyzer.Observe(document, "example.md");
+        analyzer.Observe(document, "other.md");
+        var patterns = analyzer.Complete(limit: 100).LexicalPatterns;
+        Assert.Contains(patterns, item => item.Pattern.Contains("Noun") && item.Pattern.Contains("Verb") && item.Count >= 4 && item.Documents == 2);
+        Assert.DoesNotContain(patterns, item => item.Pattern.Contains(". Determiner"));
+    }
+
+    [Fact]
+    public void CorpusAnalyzerReportsSmallAndAbstractUnparsedPatterns()
+    {
+        var document = ParseDocument("Cats @ dogs. Cats @ dogs.");
+        var analyzer = new CorpusAnalyzer();
+        analyzer.Observe(document, "one.md");
+        analyzer.Observe(document, "two.md");
+        var analysis = analyzer.Complete(limit: 100);
+        Assert.Contains(analysis.UnparsedLexicalPatterns, item => !item.Pattern.Contains(' ') && item.Count > 1);
+        var pattern = Assert.Single(analysis.UnparsedAbstractPatterns, item => item.Pattern == "Nominal|Predicate");
+        Assert.Equal(2, pattern.Documents);
+        Assert.Equal(2, pattern.Examples.Count);
+        Assert.All(pattern.Examples, example => Assert.NotNull(example.Location));
+    }
+
+    [Fact]
+    public void DetailedAnalysisComparesRareUnknownWordsAndExposesClusters()
+    {
+        var analyzer = new CorpusAnalyzer();
+        analyzer.Observe(ParseDocument("flibblex flabblex."), "one.md");
+        var result = analyzer.CompleteDetailed();
+        var word = Assert.Single(result.UnknownInsights, item => item.Text == "flibblex");
+        Assert.Equal(1, word.Count);
+        Assert.Equal("compared", word.ComparisonStatus);
+        Assert.Contains(word.SimilarWords, item => item.Text == "flabblex" && item.Relation == "one-edit");
+        Assert.Contains(result.UnknownGroups, group => group.Kind == "suffix-4" && group.Members.Any(item => item.Value == "flibblex") &&
+                                                       group.Members.Any(item => item.Value == "flabblex"));
+        Assert.Contains(result.Analysis.UnparsedLexicalPatterns, item => item.Count == 1);
+        Assert.Contains(result.PatternIndex, item => item.Stream == "unparsed-sentence-lexical" && item.TokenCount == 2);
+    }
+
+    [Fact]
+    public void DetailedAnalysisIncludesExplicitUnparsedBlocksSeparately()
+    {
+        const string text = "> Cats sleep.\n";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var analyzer = new CorpusAnalyzer();
+        analyzer.Observe(document, "quote.md");
+        var analysis = analyzer.CompleteDetailed().Analysis;
+        Assert.NotEmpty(analysis.UnparsedBlockLexicalPatterns);
+        Assert.Contains(analysis.UnparsedBlockAbstractPatterns, item => item.Pattern.Contains("Nominal"));
+        Assert.All(analysis.UnparsedBlockLexicalPatterns, pattern => Assert.Equal("quote.md", pattern.Example!.Source));
+    }
+
+    [Fact]
+    public void DetailedAnalysisClustersPatternsWithOneInteriorWildcard()
+    {
+        var analyzer = new CorpusAnalyzer();
+        analyzer.Observe(ParseDocument("@ cats small dogs. @ cats large dogs."), "test.md");
+        var patterns = analyzer.CompleteDetailed().Analysis.UnparsedWildcardPatterns;
+        Assert.Contains(patterns, item => item.Pattern == "Nominal|Predicate * Nominal|Predicate" && item.Count == 2);
+        Assert.DoesNotContain(patterns, item => item.Pattern.StartsWith('*') || item.Pattern.EndsWith('*'));
     }
 
     [Fact]
@@ -666,6 +738,72 @@ public sealed class PipelineTests
     }
 
     [Fact]
+    public void TokenizerRecognizesPerAsPreposition()
+    {
+        var tokens = Tokenizer.Value.Tokenize("one per week");
+        var per = Assert.Single(tokens, token => token.Text == "per");
+        Assert.Equal(TokenKind.Word, per.Kind);
+        Assert.Contains(per.Words, word => word.Kind == WordKind.Preposition);
+    }
+
+    [Theory]
+    [InlineData("flibble sleeps.", "flibble")]
+    [InlineData("The flibble sleeps.", "The flibble")]
+    public void ParserInfersUnknownSubjectFromGrammar(string text, string expectedSubject)
+    {
+        var document = ParseDocument(text);
+        var action = Assert.IsType<ActionStatementNode>(Assert.Single(Assert.Single(document.Sentences).Nodes));
+        Assert.Equal(expectedSubject, action.Subject!.Text);
+        Assert.Equal("flibble", action.Subject.Head!.Text);
+        Assert.True(action.Subject.ContainsUnknownWords);
+        Assert.True(action.Subject.IsInferred);
+        Assert.Equal(SentenceParseStatus.Partial, Assert.Single(document.Sentences).Status);
+        Assert.Contains(document.Diagnostics, diagnostic => diagnostic.Code == "unknown-word" && diagnostic.Text == "flibble");
+        using var json = JsonDocument.Parse(AstJson.Serialize(document));
+        Assert.True(json.RootElement.GetProperty("contents")[0].GetProperty("sentences")[0]
+            .GetProperty("nodes")[0].GetProperty("subject").GetProperty("isInferred").GetBoolean());
+        Assert.True(Assert.Single(json.RootElement.GetProperty("entities").EnumerateArray()).GetProperty("isInferred").GetBoolean());
+    }
+
+    [Fact]
+    public void ParserInfersUnknownObjectAfterDeterminer()
+    {
+        var document = ParseDocument("She reads the flibble.");
+        var action = Assert.IsType<ActionStatementNode>(Assert.Single(Assert.Single(document.Sentences).Nodes));
+        var entity = Assert.Single(action.Arguments).Value;
+        Assert.Equal("the flibble", entity.Text);
+        Assert.Equal("flibble", entity.Head!.Text);
+        Assert.True(entity.ContainsUnknownWords);
+        Assert.True(entity.IsInferred);
+        Assert.Equal(SentenceParseStatus.Partial, Assert.Single(document.Sentences).Status);
+    }
+
+    [Fact]
+    public void ParserKeepsInferenceFlagWhenKnownNounFollowsUnknown()
+    {
+        var document = ParseDocument("The flibble mountain sleeps.");
+        var sentence = Assert.Single(document.Sentences);
+        var action = Assert.IsType<ActionStatementNode>(Assert.Single(sentence.Nodes));
+        Assert.Equal("The flibble mountain", action.Subject!.Text);
+        Assert.Equal("mountain", action.Subject.Head!.Text);
+        Assert.True(action.Subject.IsInferred);
+        Assert.Equal(SentenceParseStatus.Partial, sentence.Status);
+    }
+
+    [Fact]
+    public void ParserKeepsMultiwordUnknownNamesAndRejectsUnsupportedUnknownFragments()
+    {
+        var document = ParseDocument("Zogblor Varnell sleeps.");
+        var action = Assert.IsType<ActionStatementNode>(Assert.Single(Assert.Single(document.Sentences).Nodes));
+        Assert.Equal("Zogblor Varnell", action.Subject!.Text);
+        Assert.True(action.Subject.ContainsUnknownWords);
+        Assert.False(action.Subject.IsInferred);
+        var unsupported = Assert.Single(ParseDocument("flibble.").Sentences);
+        Assert.Equal(SentenceParseStatus.Unparsed, unsupported.Status);
+        Assert.DoesNotContain(ParseDocument("where sleeps.").Entities, entity => entity.IsInferred);
+    }
+
+    [Fact]
     public void ParserBuildsFragmentsForHeadingsAndTitles()
     {
         var heading = Assert.Single(Assert.Single(new Parser().Parse(Tokenizer.Value.Tokenize("Introduction.")).Document.Paragraphs).Sentences);
@@ -677,6 +815,89 @@ public sealed class PipelineTests
         Assert.Equal("Reason", string.Concat(fragment.Head.Tokens.Select(token => token.Text)));
         Assert.Equal("for", Assert.Single(fragment.Modifiers).Preposition.Text);
         Assert.Empty(result.Diagnostics);
+    }
+
+    [Fact]
+    public void ParserRecognizesCommaSeparatedNounListWithoutConjunction()
+    {
+        const string text = "Cats, dogs, birds.";
+        var document = ParseDocument(text);
+        var sentence = Assert.Single(document.Sentences);
+        var fragment = Assert.IsType<FragmentExpressionNode>(Assert.Single(sentence.Nodes));
+        Assert.True(sentence.Understood);
+        Assert.Equal("Cats, dogs, birds", fragment.Head.Text);
+        Assert.Equal("Cats", fragment.Head.Head!.Text);
+        Assert.Equal(new[] { "dogs", "birds" }, fragment.Head.Conjuncts.Select(item => item.Text));
+        Assert.Equal("Cats, dogs, birds", text.Substring(fragment.Head.Location.Start, fragment.Head.Location.Length));
+        Assert.Null(fragment.Head.Conjunction);
+    }
+
+    [Fact]
+    public void ParserRecognizesTerminalNounListAsObject()
+    {
+        var document = ParseDocument("She reads books, papers, journals.");
+        var sentence = Assert.Single(document.Sentences);
+        var action = Assert.IsType<ActionStatementNode>(Assert.Single(sentence.Nodes));
+        var obj = Assert.Single(action.Arguments).Value;
+        Assert.True(sentence.Understood);
+        Assert.Equal("books, papers, journals", obj.Text);
+        Assert.Equal(new[] { "papers", "journals" }, obj.Conjuncts.Select(item => item.Text));
+    }
+
+    [Fact]
+    public void ParserKeepsTwoItemCommaAppositionSeparate()
+    {
+        var document = ParseDocument("John, a teacher.");
+        var fragment = Assert.IsType<FragmentExpressionNode>(Assert.Single(Assert.Single(document.Sentences).Nodes));
+        Assert.Empty(fragment.Head.Conjuncts);
+        Assert.Equal("a teacher", Assert.Single(fragment.Appositions).Text);
+    }
+
+    [Fact]
+    public void ParserPreservesStandaloneInfinitiveWithoutInventingSubject()
+    {
+        const string text = "To understand the rights.";
+        var document = ParseDocument(text);
+        var sentence = Assert.Single(document.Sentences);
+        var infinitive = Assert.IsType<InfinitiveExpressionNode>(Assert.Single(sentence.Nodes));
+        Assert.Equal(SentenceParseStatus.Partial, sentence.Status);
+        Assert.Equal("To", infinitive.Marker.Text);
+        Assert.Equal("understand", infinitive.Action.Head!.Text);
+        Assert.False(infinitive.Action.IsFinite);
+        Assert.Equal(Tense.Unspecified, infinitive.Action.Tense);
+        Assert.Equal("the rights", infinitive.Object!.Text);
+        Assert.Contains(document.Entities, entity => entity.Text == "the rights");
+        Assert.Equal("To understand the rights", text.Substring(infinitive.Location.Start, infinitive.Location.Length));
+        Assert.Contains("InfinitiveExpression", AstJson.Serialize(document));
+    }
+
+    [Fact]
+    public void ParserRetainsUnparsedContinuationOfStandaloneInfinitive()
+    {
+        const string text = "To understand the rights @ nonsense.";
+        var document = ParseDocument(text);
+        var sentence = Assert.Single(document.Sentences);
+        var infinitive = Assert.IsType<InfinitiveExpressionNode>(sentence.Nodes[0]);
+        var unparsed = Assert.IsType<UnparsedTextNode>(sentence.Nodes[1]);
+        Assert.Equal(infinitive.Location.End, unparsed.Location.Start);
+        Assert.Contains("@ nonsense", text.Substring(unparsed.Location.Start, unparsed.Location.Length));
+        Assert.Contains(document.Diagnostics, diagnostic => diagnostic.Code == "unparsed-sentence");
+    }
+
+    [Fact]
+    public void ParserDoesNotTreatPrepositionalToPhraseAsInfinitive()
+    {
+        var document = ParseDocument("To the garden.");
+        Assert.DoesNotContain(document.Sentences.SelectMany(sentence => sentence.Nodes), node => node is InfinitiveExpressionNode);
+    }
+
+    [Fact]
+    public void ParserRetainsRecoveredStandaloneInfinitiveAfterSemicolon()
+    {
+        var document = ParseDocument("She reads while @; to understand the rights.");
+        var sentence = Assert.Single(document.Sentences);
+        Assert.Contains(sentence.Nodes, node => node is UnparsedTextNode);
+        Assert.Contains(sentence.Nodes, node => node is InfinitiveExpressionNode infinitive && infinitive.Object?.Text == "the rights");
     }
 
     [Fact]
@@ -936,6 +1157,144 @@ public sealed class PipelineTests
     }
 
     [Theory]
+    [InlineData("10%", 10)]
+    [InlineData("-12.5 %", -12.5)]
+    [InlineData("125%", 125)]
+    public void LiteralParserPreservesPercentageUnit(string text, double value)
+    {
+        var document = ParseDocument(text);
+        var literal = Assert.IsType<PercentageLiteralNode>(Assert.Single(Assert.Single(document.Sentences).Literals));
+        Assert.Equal((decimal)value, literal.Value);
+        Assert.Equal(text, literal.Text);
+        Assert.Equal(text, document.Text.Substring(literal.Location.Start, literal.Location.Length));
+        using var json = JsonDocument.Parse(AstJson.Serialize(document, new AstJsonOptions(IncludeLocations: true)));
+        Assert.Contains("PercentageLiteral", json.RootElement.GetRawText());
+    }
+
+    [Theory]
+    [InlineData("CO-1")]
+    [InlineData("SCD-44F4-9180-05C756DE1186")]
+    [InlineData("F3242986-ESCD-44F4-9180-05C756DE1186")]
+    public void LiteralParserRecognizesStructuredIdentifiers(string text)
+    {
+        var document = ParseDocument(text);
+        var literal = Assert.Single(document.Sentences.SelectMany(sentence => sentence.Literals).OfType<IdentifierLiteralNode>());
+        Assert.Equal(text, literal.Text);
+        Assert.Equal(text, document.Text.Substring(literal.Location.Start, literal.Location.Length));
+        Assert.Contains("IdentifierLiteral", AstJson.Serialize(document));
+    }
+
+    [Theory]
+    [InlineData("2024-12-31")]
+    [InlineData("well-known")]
+    [InlineData("word-2")]
+    public void LiteralParserDoesNotTreatOrdinaryHyphenationAsIdentifier(string text)
+    {
+        Assert.DoesNotContain(ParseDocument(text).Sentences.SelectMany(sentence => sentence.Literals), literal => literal is IdentifierLiteralNode);
+    }
+
+    [Theory]
+    [InlineData("\"Mechanical Vibrations\"", "Mechanical Vibrations")]
+    [InlineData("\u201cCO-1\u201d", "CO-1")]
+    [InlineData("\"\"", "")]
+    public void LiteralParserPreservesBalancedQuotedText(string text, string content)
+    {
+        var literals = LiteralParser.Parse(Tokenizer.Value.Tokenize(text));
+        var quoted = Assert.Single(literals.OfType<QuotedTextLiteralNode>());
+        Assert.Equal(text, quoted.Text);
+        Assert.Equal(content, quoted.Content);
+        Assert.Equal(text, text.Substring(quoted.Location.Start, quoted.Location.Length));
+        if (content == "CO-1") Assert.Contains(literals, item => item is IdentifierLiteralNode identifier && identifier.Text == content);
+    }
+
+    [Theory]
+    [InlineData("\"unfinished")]
+    [InlineData("\\\"escaped\\\"")]
+    [InlineData("\"one\ntwo\"")]
+    public void LiteralParserDoesNotInventMissingQuotationBoundaries(string text)
+    {
+        Assert.DoesNotContain(LiteralParser.Parse(Tokenizer.Value.Tokenize(text)), literal => literal is QuotedTextLiteralNode);
+    }
+
+    [Theory]
+    [InlineData("20 to 30", typeof(NumberLiteralNode))]
+    [InlineData("08:00 am to 10:00 am", typeof(TimeLiteralNode))]
+    [InlineData("15/12/2022 to 20/12/2022", typeof(DateLiteralNode))]
+    [InlineData("5% to 10%", typeof(PercentageLiteralNode))]
+    public void LiteralParserComposesExplicitRanges(string text, Type endpointType)
+    {
+        var literals = LiteralParser.Parse(Tokenizer.Value.Tokenize(text));
+        var range = Assert.Single(literals.OfType<LiteralRangeNode>());
+        Assert.Equal(text, range.Text);
+        Assert.IsType(endpointType, range.From);
+        Assert.IsType(endpointType, range.To);
+        Assert.Contains(literals, item => ReferenceEquals(item, range.From));
+        Assert.Contains(literals, item => ReferenceEquals(item, range.To));
+        Assert.Equal(text, text.Substring(range.Location.Start, range.Location.Length));
+    }
+
+    [Theory]
+    [InlineData("20-30")]
+    [InlineData("20 to 10%")]
+    [InlineData("20\nto 30")]
+    [InlineData("20 to about 30")]
+    public void LiteralParserAvoidsAmbiguousOrMixedRanges(string text)
+    {
+        Assert.DoesNotContain(LiteralParser.Parse(Tokenizer.Value.Tokenize(text)), literal => literal is LiteralRangeNode);
+    }
+
+    [Fact]
+    public void LiteralRangeKeepsAmbiguousDateCandidates()
+    {
+        var range = Assert.Single(LiteralParser.Parse(Tokenizer.Value.Tokenize("03/04/2024 to 05/06/2024")).OfType<LiteralRangeNode>());
+        Assert.Null(Assert.IsType<DateLiteralNode>(range.From).Value);
+        Assert.Null(Assert.IsType<DateLiteralNode>(range.To).Value);
+        Assert.Equal(2, Assert.IsType<DateLiteralNode>(range.From).Candidates.Count);
+        Assert.Equal(2, Assert.IsType<DateLiteralNode>(range.To).Candidates.Count);
+    }
+
+    [Fact]
+    public void DocumentPreservesQuotedIdentifierAndItsSourceInTableCell()
+    {
+        const string text = "| Outcome |\n| --- |\n| \"CO-1\" |\n";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var literals = document.Sentences.SelectMany(sentence => sentence.Literals).ToArray();
+        var quote = Assert.Single(literals.OfType<QuotedTextLiteralNode>());
+        var identifier = Assert.Single(literals.OfType<IdentifierLiteralNode>());
+        Assert.Equal("\"CO-1\"", text.Substring(quote.Location.Start, quote.Location.Length));
+        Assert.Equal("CO-1", text.Substring(identifier.Location.Start, identifier.Location.Length));
+        var json = AstJson.Serialize(document);
+        Assert.Contains("QuotedTextLiteral", json);
+        Assert.Contains("IdentifierLiteral", json);
+    }
+
+    [Theory]
+    [InlineData("10:30 AM", 10, 30)]
+    [InlineData("12:00 am", 0, 0)]
+    [InlineData("12:15 PM", 12, 15)]
+    [InlineData("1:05pm", 13, 5)]
+    public void LiteralParserRecognizesTwelveHourTimes(string text, int hour, int minute)
+    {
+        var document = ParseDocument(text);
+        var literal = Assert.IsType<TimeLiteralNode>(Assert.Single(Assert.Single(document.Sentences).Literals));
+        Assert.Equal(new TimeOnly(hour, minute), literal.Value);
+        Assert.Equal(text, document.Text.Substring(literal.Location.Start, literal.Location.Length));
+        Assert.Contains("TimeLiteral", AstJson.Serialize(document));
+    }
+
+    [Theory]
+    [InlineData("13:30 AM")]
+    [InlineData("10:60 PM")]
+    [InlineData("10:30")]
+    [InlineData("10:30 AMX")]
+    [InlineData("1:10:30 AM")]
+    public void LiteralParserDoesNotGuessInvalidOrUnmarkedTimes(string text)
+    {
+        var literals = ParseDocument(text).Sentences.SelectMany(sentence => sentence.Literals);
+        Assert.DoesNotContain(literals, literal => literal is TimeLiteralNode);
+    }
+
+    [Theory]
     [InlineData("item2024-12-31suffix")]
     [InlineData("model123")]
     public void LiteralParserDoesNotTreatEmbeddedIdentifierDigitsAsLiterals(string text)
@@ -1166,6 +1525,36 @@ public sealed class PipelineTests
         Assert.Contains(document.Sentences, sentence => sentence.Nodes.OfType<ActionStatementNode>().Any(node => node.Action.Text == "fly"));
         Assert.Contains(document.Sentences, sentence => sentence.Literals.OfType<NumberLiteralNode>().Any(node => node.Value == 42));
         Assert.DoesNotContain(document.Entities, entity => entity.Head?.Kind == TokenKind.Number);
+    }
+
+    [Fact]
+    public void DocumentExtractsPercentagesAndTimesFromTableCells()
+    {
+        const string text = "| Weightage | Time |\n| --- | --- |\n| 10% | 10:30 AM |\n";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var literals = document.Sentences.SelectMany(sentence => sentence.Literals).ToArray();
+        var percentage = Assert.Single(literals.OfType<PercentageLiteralNode>());
+        var time = Assert.Single(literals.OfType<TimeLiteralNode>());
+        Assert.Equal(10, percentage.Value);
+        Assert.Equal(new TimeOnly(10, 30), time.Value);
+        Assert.Equal("10%", text.Substring(percentage.Location.Start, percentage.Location.Length));
+        Assert.Equal("10:30 AM", text.Substring(time.Location.Start, time.Location.Length));
+    }
+
+    [Fact]
+    public void DocumentExtractsInfinitivesAndRangesFromTableCells()
+    {
+        const string text = "| Outcome | Schedule |\n| --- | --- |\n| To understand the rights | 08:00 am to 10:00 am |\n";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var infinitive = Assert.Single(document.Sentences.SelectMany(sentence => sentence.Nodes).OfType<InfinitiveExpressionNode>());
+        var range = Assert.Single(document.Sentences.SelectMany(sentence => sentence.Literals).OfType<LiteralRangeNode>());
+        Assert.Equal("the rights", infinitive.Object!.Text);
+        Assert.Equal("08:00 am to 10:00 am", text.Substring(range.Location.Start, range.Location.Length));
+        Assert.IsType<TimeLiteralNode>(range.From);
+        Assert.IsType<TimeLiteralNode>(range.To);
+        using var json = JsonDocument.Parse(AstJson.Serialize(document, new AstJsonOptions(IncludeLocations: true)));
+        Assert.Contains("LiteralRange", json.RootElement.GetRawText());
+        Assert.Contains("InfinitiveExpression", json.RootElement.GetRawText());
     }
 
     [Fact]

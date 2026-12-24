@@ -2,7 +2,10 @@ namespace HIVE;
 
 public sealed record SentenceParse(
     ClauseNode? Clause, IReadOnlyList<CoordinatedClauseNode> Coordinations, FragmentNode? Fragment = null,
-    Location? UnparsedLocation = null);
+    Location? UnparsedLocation = null)
+{
+    public InfinitiveNode? Infinitive { get; init; }
+}
 
 public sealed class SentenceParser(IReadOnlyList<Token> tokens)
 {
@@ -28,6 +31,14 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
 
     public SentenceParse? Parse()
     {
+        if (_cursor.Current is { } marker && marker.Text.Equals("to", StringComparison.OrdinalIgnoreCase) &&
+            _cursor.PeekNext() is { } verb && TokenCursor.HasKind(verb, WordKind.Verb) &&
+            !tokens.Any(TokenCursor.IsComma))
+        {
+            var infinitive = ParseInfinitive()!;
+            var remainder = AtEnd() ? (Location?)null : new Location(infinitive.Location.End, tokens[^1].Location.End - infinitive.Location.End);
+            return new SentenceParse(null, [], UnparsedLocation: remainder) { Infinitive = infinitive };
+        }
         var parsed = ParseClauseSentence();
         return parsed ?? (_fragment is null ? null : new SentenceParse(null, [], _fragment));
     }
@@ -478,6 +489,7 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
         if (!PreviewNounPhrase(0, stopAtVerb, out _))
             return null;
         ConsumeNounPhrase(stopAtVerb);
+        var sawCommaListItem = false;
 
         // Lists and coordinated nouns ("discrimination and biases", "money, violence, and simplicity") stay in one phrase,
         // unless the extension is followed by a verb that more likely starts the next clause.
@@ -488,11 +500,13 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
             var offset = hadConjunction ? 2 : 1;
             if (!PreviewNounPhrase(offset, stopAtVerb, out var after) ||
                 (!stopAtVerb && LookAhead(after) is { } verb && TokenCursor.HasKind(verb, WordKind.Verb)) ||
-                (viaComma && !hadConjunction && !(LookAhead(after) is { } next && IsListSeparator(next))))
+                (viaComma && !hadConjunction && !(LookAhead(after) is { } next && IsListSeparator(next)) &&
+                    !(sawCommaListItem && (LookAhead(after) is null || TokenCursor.IsClosingPunctuation(LookAhead(after)!)))))
                 break;
             _cursor.Consume();
             if (hadConjunction) _cursor.Consume();
             ConsumeNounPhrase(stopAtVerb);
+            if (viaComma && !hadConjunction) sawCommaListItem = true;
         }
 
         return NounPhraseAnalyzer.Analyze(new NounPhraseNode(_cursor.LocationFrom(start), _cursor.TokensFrom(start)));
@@ -504,6 +518,7 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
     {
         var hasHead = false;
         var afterNoun = false;
+        var hasDeterminer = false;
         while (LookAhead(offset) is { } token)
         {
             if (!hasHead && TokenCursor.IsComma(token) && LookAhead(offset + 1) is { } next &&
@@ -519,8 +534,10 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
                 break;
             var modifierAdverb = TokenCursor.HasKind(token, WordKind.Adverb) && LookAhead(offset + 1) is { } adjective &&
                 TokenCursor.HasKind(adjective, WordKind.Adjective);
-            if (!TokenCursor.IsNominal(token) && !modifierAdverb) break;
-            hasHead |= IsNounPhraseHead(token);
+            var inferred = !hasHead && CanInferUnknownNominal(token, hasDeterminer, stopAtVerb, LookAhead(offset + 1));
+            if (!TokenCursor.IsNominal(token) && !modifierAdverb && !inferred) break;
+            hasHead |= IsNounPhraseHead(token) || inferred;
+            hasDeterminer |= TokenCursor.HasKind(token, WordKind.Determiner);
             afterNoun = (TokenCursor.HasKind(token, WordKind.Noun) || TokenCursor.HasKind(token, WordKind.Pronoun)) &&
                         !TokenCursor.HasKind(token, WordKind.Determiner) && !TokenCursor.HasKind(token, WordKind.Verb) &&
                         !TokenCursor.HasKind(token, WordKind.Adverb);
@@ -534,6 +551,7 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
     {
         var hasHead = false;
         var afterNoun = false;
+        var hasDeterminer = false;
         while (_cursor.Current is { } token)
         {
             if (!hasHead && TokenCursor.IsComma(token) && _cursor.PeekNext() is { } next &&
@@ -551,10 +569,12 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
                 !TokenCursor.HasKind(token, WordKind.Preposition))
                 break;
 
+            var inferred = !hasHead && CanInferUnknownNominal(token, hasDeterminer, stopAtVerb, _cursor.PeekNext());
             if ((stopAtVerb && hasHead && TokenCursor.HasKind(token, WordKind.Verb)) ||
-                TokenCursor.IsNominalBoundary(token) || !(TokenCursor.IsNominal(token) || IsModifierAdverb(token)))
+                TokenCursor.IsNominalBoundary(token) || !(TokenCursor.IsNominal(token) || IsModifierAdverb(token) || inferred))
                 break;
-            hasHead |= IsNounPhraseHead(token);
+            hasHead |= IsNounPhraseHead(token) || inferred;
+            hasDeterminer |= TokenCursor.HasKind(token, WordKind.Determiner);
             afterNoun = (TokenCursor.HasKind(token, WordKind.Noun) || TokenCursor.HasKind(token, WordKind.Pronoun)) &&
                         !TokenCursor.HasKind(token, WordKind.Determiner) && !TokenCursor.HasKind(token, WordKind.Verb) &&
                         !TokenCursor.HasKind(token, WordKind.Adverb);
@@ -562,6 +582,11 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
         }
         return hasHead;
     }
+
+    private static bool CanInferUnknownNominal(Token token, bool hasDeterminer, bool stopAtVerb, Token? next) =>
+        token.Kind == TokenKind.UnknownWord && !TokenCursor.IsPronounContraction(token) &&
+        !TokenCursor.IsNegatedAuxiliary(token) && !Subordinators.Contains(token.Text) && !IsDiscourseMarker(token) &&
+        (hasDeterminer || stopAtVerb && next is not null && TokenCursor.HasKind(next, WordKind.Verb));
 
     // An adverb inside a noun phrase only counts when it modifies the adjective after it ("nationally representative").
     private bool IsModifierAdverb(Token token) =>

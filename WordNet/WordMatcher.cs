@@ -33,7 +33,7 @@ public sealed class WordMatcher
         // WordNet focuses on content words, not the closed classes needed by a parser.
         AddWords(WordKind.Pronoun, "i me you he him she her it we us they them myself yourself himself herself itself ourselves yourselves themselves who whom whose which that mine yours his hers ours theirs");
         AddWords(WordKind.Determiner, "a an the this that these those my your his her its our their some any no every each either neither both all much many few several what which whose");
-        AddWords(WordKind.Preposition, "of in to for with on at from by about as into like through after over between out against during without before under around among");
+        AddWords(WordKind.Preposition, "of in to for with on at from by about as into like through after over between out against during without before under around among per");
         AddWords(WordKind.Conjunction, "and or but nor so yet for if because although though while when since unless until whether that as than");
         AddWords(WordKind.Particle, "to not");
         AddWords(WordKind.Verb, "can could may might must shall should will would");
