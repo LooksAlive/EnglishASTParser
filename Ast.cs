@@ -19,6 +19,7 @@ public sealed record DocumentNode(
     public IReadOnlyList<AstNode> Contents { get; init; } = [];
     public IReadOnlyList<Token> Tokens { get; init; } = [];
     public IReadOnlyList<InlineNode> Inlines { get; init; } = [];
+    public IReadOnlyList<MathUnmappedNode> UnmappedMath { get; init; } = [];
 }
 
 public sealed record ParagraphNode(Location Location, IReadOnlyList<SentenceNode> Sentences) : AstNode(Location);
@@ -32,6 +33,7 @@ public sealed record CodeBlockNode(Location Location, string Text, string? Info)
 public sealed record MathBlockNode(Location Location, string Text) : AstNode(Location)
 {
     public MathExpressionNode? Expression { get; init; }
+    public MathUnmappedNode? Unmapped { get; init; }
 }
 public sealed record TableBlockNode(Location Location, string Text) : AstNode(Location)
 {
@@ -40,19 +42,34 @@ public sealed record TableBlockNode(Location Location, string Text) : AstNode(Lo
     public IReadOnlyList<TableRowNode> Rows { get; init; } = [];
     public int SkippedRows { get; init; }
     public int SkippedColumns { get; init; }
+    public TableUnmappedNode? Unmapped => SkippedRows > 0 || SkippedColumns > 0
+        ? new TableUnmappedNode(Location, Text, "Table rows or columns were skipped.", false) : null;
 }
+public sealed record TableUnmappedNode(Location Location, string Text, string Reason, bool IncludesEnclosingBlock) : AstNode(Location);
+public sealed record MathUnmappedNode(Location Location, string Text, string Reason, bool IncludesEnclosingBlock = false) : AstNode(Location);
 public sealed record ImageBlockNode(Location Location, string Text, string? Alt, string? Destination) : AstNode(Location);
+public sealed record FigureImage(string? Destination, string? Alt, string? Title);
+public sealed record FigureNode(Location Location, string Text, string? Caption, IReadOnlyList<FigureImage> Images) : AstNode(Location);
 public sealed record OtherBlockNode(Location Location, string Text, MarkdownBlockKind Kind, string? Detail) : AstNode(Location)
 {
     public IReadOnlyList<InlineNode> Inlines { get; init; } = [];
     public IReadOnlyList<TableBlockNode> Tables { get; init; } = [];
+    public IReadOnlyList<TableUnmappedNode> UnmappedTables { get; init; } = [];
+    public IReadOnlyList<AssociationNode> Associations { get; init; } = [];
 }
 public sealed record InlineNode(Location Location, MarkdownInlineKind Kind, string? Label, string? Destination) : AstNode(Location)
 {
     public MathExpressionNode? Math { get; init; }
+    public MathUnmappedNode? UnmappedMath { get; init; }
 }
 
 public sealed record UnparsedTextNode(Location Location) : AstNode(Location);
+
+public sealed record AssociationNode(Location Location, InlineNode Link, Token Separator, IReadOnlyList<Token> DescriptionTokens)
+    : AstNode(Location)
+{
+    public string Description => string.Concat(DescriptionTokens.Select(token => token.Text));
+}
 
 public abstract record LiteralNode(Location Location, string Text) : AstNode(Location);
 public sealed record NumberLiteralNode(Location Location, string Text, decimal Value) : LiteralNode(Location, Text);
@@ -64,13 +81,18 @@ public enum TemperatureUnit { Celsius, Fahrenheit, Kelvin }
 public sealed record TemperatureLiteralNode(Location Location, string Text, decimal Value, TemperatureUnit Unit)
     : LiteralNode(Location, Text);
 
+public enum SentenceParseStatus { Understood, Partial, Unparsed }
+
 public sealed record SentenceNode(
     Location Location, IReadOnlyList<Token> Tokens, IReadOnlyList<AstNode> Nodes, bool Understood)
     : AstNode(Location)
 {
     public string Text => string.Concat(Tokens.Select(token => token.Text));
+    public SentenceParseStatus Status => Understood ? SentenceParseStatus.Understood :
+        Nodes.Any(node => node is not UnparsedTextNode) || Associations.Count > 0 ? SentenceParseStatus.Partial : SentenceParseStatus.Unparsed;
     public IReadOnlyList<LiteralNode> Literals { get; init; } = [];
     public IReadOnlyList<InlineNode> Inlines { get; init; } = [];
+    public IReadOnlyList<AssociationNode> Associations { get; init; } = [];
 }
 
 public sealed record EntityExpressionNode(Location Location, IReadOnlyList<Token> Tokens, Token? Head)

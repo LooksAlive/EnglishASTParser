@@ -11,6 +11,205 @@ public sealed class PipelineTests
         return new Tokenizer(new WordMatcher(WordNetReader.Read(path)));
     });
 
+    [Theory]
+    [InlineData("I've", true, false)]
+    [InlineData("she’s", true, false)]
+    [InlineData("can't", false, true)]
+    [InlineData("won’t", false, true)]
+    [InlineData("John's", false, false)]
+    [InlineData("isn'tx", false, false)]
+    public void TokenCursorRecognizesContractionsWithoutPatternMatching(string text, bool pronoun, bool negated)
+    {
+        var token = new Token(text, TokenKind.UnknownWord, new Location(0, text.Length));
+        Assert.Equal(pronoun, TokenCursor.IsPronounContraction(token));
+        Assert.Equal(negated, TokenCursor.IsNegatedAuxiliary(token));
+    }
+
+    [Fact]
+    public void TokenizerKeepsNumberConstructionInParser()
+    {
+        const string text = "-1,234.50e-2";
+        var tokens = Tokenizer.Value.Tokenize(text);
+        Assert.Equal(new[] { "-", "1", ",", "234", ".", "50", "e", "-", "2" }, tokens.Select(token => token.Text));
+        Assert.Equal(text, string.Concat(tokens.Select(token => token.Text)));
+        Assert.All(tokens.Where(token => token.Kind == TokenKind.Number), token => Assert.All(token.Text, character => Assert.True(char.IsDigit(character))));
+    }
+
+    [Theory]
+    [InlineData("- https://nptel.ac.in/courses/101/105/101105059/ - Introduction to Aerodynamics", "https://nptel.ac.in/courses/101/105/101105059/", "Introduction to Aerodynamics")]
+    [InlineData("- [Course](https://example.test/course) - Course description", "https://example.test/course", "Course description")]
+    public void ParserBuildsLinkDescriptionAssociations(string text, string destination, string description)
+    {
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var block = Assert.IsType<OtherBlockNode>(Assert.Single(document.Contents));
+        var association = Assert.Single(block.Associations);
+        Assert.Equal(destination, association.Link.Destination);
+        Assert.Equal(description, association.Description);
+        Assert.EndsWith(" - " + description, text.Substring(association.Location.Start, association.Location.Length));
+        Assert.Equal(text, string.Concat(document.Tokens.Select(token => token.Text)));
+        using var json = JsonDocument.Parse(AstJson.Serialize(document));
+        Assert.Equal(description, json.RootElement.GetProperty("contents")[0].GetProperty("associations")[0].GetProperty("description").GetString());
+    }
+
+    [Fact]
+    public void ParserDoesNotTreatASecondLinkAsADescription()
+    {
+        const string text = "- https://example.test/a - https://example.test/b";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        Assert.Empty(Assert.IsType<OtherBlockNode>(Assert.Single(document.Contents)).Associations);
+    }
+
+    [Fact]
+    public void ParserFindsAssociationInAParagraph()
+    {
+        const string text = "https://example.test/course - Course description.";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var association = Assert.Single(document.Sentences.SelectMany(sentence => sentence.Associations));
+        Assert.Equal("https://example.test/course", association.Link.Destination);
+        Assert.Equal("Course description.", association.Description);
+    }
+
+    [Fact]
+    public void DecimalPointsDoNotHideSentenceBoundaries()
+    {
+        var document = ParseDocument("The value is 1.25. Birds fly.");
+        Assert.Equal(2, document.Sentences.Count());
+        Assert.Contains(document.Sentences.First().Literals, node => node is NumberLiteralNode number && number.Value == 1.25m);
+        Assert.Equal(2, ParseDocument("See example.5 cats sleep.").Sentences.Count());
+    }
+
+    [Fact]
+    public void RMarkdownCorpusSelectionIsOrderedAndLimited()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            File.WriteAllText(Path.Combine(directory, "b.Rmd"), "Second");
+            File.WriteAllText(Path.Combine(directory, "a.rmd"), "First");
+            File.WriteAllText(Path.Combine(directory, "ignored.md"), "Ignored");
+            var selected = HIVE.Program.FindRmdFiles(directory, 1);
+            Assert.Equal("First", File.ReadAllText(Assert.Single(selected)));
+            Assert.Equal(2, HIVE.Program.FindRmdFiles(directory).Length);
+            Assert.Throws<ArgumentOutOfRangeException>(() => HIVE.Program.FindRmdFiles(directory, 0));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void MarkdownCorpusIncludesSupportedExtensionsAndRespectsLimit()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            File.WriteAllText(Path.Combine(directory, "a.md"), "First");
+            File.WriteAllText(Path.Combine(directory, "b.MARKDOWN"), "Second");
+            File.WriteAllText(Path.Combine(directory, "c.Rmd"), "Third");
+            File.WriteAllText(Path.Combine(directory, "ignored.txt"), "Ignored");
+            Assert.Equal(3, HIVE.Program.FindCorpusFiles(directory).Length);
+            Assert.Equal("First", File.ReadAllText(Assert.Single(HIVE.Program.FindCorpusFiles(directory, 1))));
+            Assert.Single(HIVE.Program.FindRmdFiles(directory));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void RMarkdownCorpusSuccessAllowsMultipleUnderstoodSentences()
+    {
+        var sentences = new HIVE.Parser().Parse(Tokenizer.Value.Tokenize("Cats sleep. Birds fly.")).Sentences.ToArray();
+        Assert.All(sentences, sentence => Assert.True(sentence.Understood));
+        Assert.True(HIVE.Program.IsSuccessful(sentences, documentMode: true));
+        Assert.False(HIVE.Program.IsSuccessful(sentences, documentMode: false));
+    }
+
+    [Theory]
+    [InlineData("--rmd", ".Rmd")]
+    [InlineData("--corpus", ".md")]
+    public void MarkdownCorpusContinuesAfterUnreadableFile(string option, string extension)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(directory, "a-bad" + extension), [0xff, 0xff]);
+            File.WriteAllText(Path.Combine(directory, "b-good" + extension), "Cats sleep.");
+            var output = Path.Combine(directory, "results.json");
+            Assert.Equal(0, HIVE.Program.Main([option, directory, "--wordnet-raw", "--json-out", output]));
+            using var json = JsonDocument.Parse(File.ReadAllText(output));
+            Assert.Equal(2, json.RootElement.GetArrayLength());
+            Assert.False(json.RootElement[0].GetProperty("passed").GetBoolean());
+            Assert.True(json.RootElement[0].TryGetProperty("error", out _));
+            Assert.Equal("Cats sleep.", json.RootElement[1].GetProperty("document").GetProperty("text").GetString());
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void WordNetCacheRoundTripsGraphAndInvalidatesChangedOrCorruptFiles()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var sourceFiles = new[] { "data.noun", "data.verb", "data.adj", "data.adv", "index.noun", "index.verb",
+            "index.adj", "index.adv", "noun.exc", "verb.exc", "adj.exc", "adv.exc", "index.sense" };
+        try
+        {
+            foreach (var file in sourceFiles) File.WriteAllText(Path.Combine(directory, file), "source");
+            var id = new WordNetSynsetId(123, WordKind.Noun);
+            var synset = new WordNetSynset(id, 5, false, [new WordNetSynsetWord("cat", 1, null)],
+                [new WordNetPointer("@", id, 0, 0)], [], "a feline");
+            var entry = new WordNetEntry("cat", WordKind.Noun, ["@"], 1, [synset]);
+            var sense = new WordNetSense("cat%1", synset, 1, 2);
+            var exception = new WordNetException("cats", WordKind.Noun, ["cat"]);
+            var database = new WordNetDatabase(new() { [id] = synset },
+                new() { [("cat", WordKind.Noun)] = entry }, new() { [sense.Key] = sense },
+                new() { [("cats", WordKind.Noun)] = exception });
+            var cache = Path.Combine(directory, "wordnet.bin");
+            Assert.Throws<ArgumentException>(() => WordNetCache.Write(directory, Path.Combine(directory, "data.noun"), database));
+            Assert.Equal("source", File.ReadAllText(Path.Combine(directory, "data.noun")));
+            WordNetCache.Write(directory, cache, database);
+            Assert.True(WordNetCache.TryRead(directory, cache, out var loaded));
+            Assert.NotNull(loaded);
+            Assert.Equal("a feline", loaded.Synsets[id].Gloss);
+            Assert.Equal("@", Assert.Single(loaded.Synsets[id].Pointers).Symbol);
+            Assert.Same(loaded.Synsets[id], Assert.Single(loaded.Entries[("cat", WordKind.Noun)].Synsets));
+            Assert.Same(loaded.Synsets[id], loaded.Senses["cat%1"].Synset);
+            Assert.Equal("cat", Assert.Single(loaded.Exceptions[("cats", WordKind.Noun)].Lemmas));
+            var bytes = File.ReadAllBytes(cache);
+            bytes[bytes.Length / 2] ^= 1;
+            File.WriteAllBytes(cache, bytes);
+            Assert.False(WordNetCache.TryRead(directory, cache, out _));
+            WordNetCache.Write(directory, cache, database);
+            File.AppendAllText(Path.Combine(directory, "data.noun"), "changed");
+            Assert.False(WordNetCache.TryRead(directory, cache, out _));
+            File.WriteAllBytes(cache, [1, 2, 3]);
+            Assert.False(WordNetCache.TryRead(directory, cache, out _));
+            Assert.Throws<IOException>(() => WordNetCache.Write(directory, cache, database));
+            Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(cache));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ProgramRejectsCacheAndOutputPathCollision()
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Assert.Equal(1, HIVE.Program.Main(["--text", "Cats sleep.", "--wordnet-cache", path, "--json-out", path]));
+        Assert.False(File.Exists(path));
+    }
+
     [Fact]
     public void ParserPreservesEveryTokenAndBuildsParagraphsAndSentences()
     {
@@ -64,6 +263,17 @@ public sealed class PipelineTests
         Assert.Equal(text.Substring(clause.Location.Start, clause.Location.Length),
             $"{subject} {verb} {obj}");
         Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == "unparsed-sentence");
+    }
+
+    [Fact]
+    public void ParserHandlesInvertedQuestionsWithForwardLookahead()
+    {
+        var sentence = Assert.Single(new HIVE.Parser().Parse(Tokenizer.Value.Tokenize("Did she read a book?")).Sentences);
+        Assert.True(sentence.Understood);
+        var action = Assert.IsType<ActionStatementNode>(Assert.Single(sentence.Nodes));
+        Assert.Equal("she", action.Subject?.Text);
+        Assert.Equal(new[] { "Did", "read" }, action.Action.Tokens.Select(token => token.Text));
+        Assert.Equal("a book", Assert.Single(action.Arguments).Value.Text);
     }
 
     [Fact]
@@ -174,8 +384,11 @@ public sealed class PipelineTests
         var document = new HIVE.Parser().Parse(Tokenizer.Value.Tokenize(text));
         var sentence = Assert.Single(document.Sentences);
         Assert.False(sentence.Understood);
+        Assert.Equal(SentenceParseStatus.Partial, sentence.Status);
         Assert.Contains(sentence.Nodes, node => node is UnparsedTextNode);
         Assert.Contains(document.Diagnostics, diagnostic => diagnostic.Code == "unparsed-sentence");
+        using var json = JsonDocument.Parse(AstJson.Serialize(document));
+        Assert.Equal("Partial", json.RootElement.GetProperty("contents")[0].GetProperty("sentences")[0].GetProperty("status").GetString());
         Assert.Equal(text, string.Concat(sentence.Tokens.Select(token => token.Text)));
     }
 
@@ -364,6 +577,19 @@ public sealed class PipelineTests
     }
 
     [Fact]
+    public void ParserKeepsSharedSubjectForCoordinatedAuxiliaryVerb()
+    {
+        const string text = "They are comparatively simpler and have shorter duration.";
+        var sentence = Assert.Single(ParseDocument(text).Sentences);
+        Assert.True(sentence.Understood);
+        var action = Assert.IsType<ActionStatementNode>(Assert.Single(sentence.Nodes));
+        var coordination = Assert.Single(action.Coordinations);
+        Assert.True(coordination.SharesSubject);
+        Assert.Equal("have", coordination.Statement.Action.Text);
+        Assert.Equal("shorter duration", Assert.Single(coordination.Statement.Arguments).Value.Text);
+    }
+
+    [Fact]
     public void AstJsonSerializesNestedActionInsteadOfFlatGraph()
     {
         using var json = JsonDocument.Parse(AstJson.Serialize(ParseDocument("Birds fly over the quiet lake.")));
@@ -518,6 +744,17 @@ public sealed class PipelineTests
         Assert.Equal(text, literal.Text);
     }
 
+    [Theory]
+    [InlineData("item2024-12-31suffix")]
+    [InlineData("model123")]
+    public void LiteralParserDoesNotTreatEmbeddedIdentifierDigitsAsLiterals(string text)
+    {
+        var literals = Assert.Single(ParseDocument(text).Sentences).Literals;
+        Assert.DoesNotContain(literals, node => node is DateLiteralNode);
+        Assert.DoesNotContain(literals, node => node.Location.Start == text.IndexOf('2') && node.Text == "2024");
+        Assert.DoesNotContain(literals, node => node.Text == "123");
+    }
+
     [Fact]
     public void LiteralParserDoesNotReadOpaqueMarkdown()
     {
@@ -548,6 +785,46 @@ public sealed class PipelineTests
                 Assert.Equal(" while singing.", text.Substring(remainder.Location.Start, remainder.Location.Length));
             });
         Assert.Contains(document.Diagnostics, diagnostic => diagnostic.Code == "unparsed-sentence");
+    }
+
+    [Fact]
+    public void AstKeepsCompletedCoordinationsBeforeAnUnparsedContinuation()
+    {
+        const string text = "She reads and he writes while singing.";
+        var sentence = Assert.Single(ParseDocument(text).Sentences);
+        Assert.False(sentence.Understood);
+        Assert.IsType<ActionStatementNode>(sentence.Nodes[0]);
+        var coordination = Assert.IsType<CoordinatedActionNode>(sentence.Nodes[1]);
+        Assert.Equal("writes", coordination.Statement.Action.Text);
+        var remainder = Assert.IsType<UnparsedTextNode>(sentence.Nodes[2]);
+        Assert.Equal(" while singing.", text.Substring(remainder.Location.Start, remainder.Location.Length));
+    }
+
+    [Fact]
+    public void ParserRecoversAfterAnUnparsedClauseAtASemicolon()
+    {
+        const string text = "She reads while singing; birds fly.";
+        var sentence = Assert.Single(ParseDocument(text).Sentences);
+        Assert.False(sentence.Understood);
+        Assert.Collection(sentence.Nodes,
+            node => Assert.Equal("reads", Assert.IsType<ActionStatementNode>(node).Action.Text),
+            node => Assert.Equal(" while singing;", text.Substring(node.Location.Start, node.Location.Length)),
+            node => Assert.Equal("fly", Assert.IsType<ActionStatementNode>(node).Action.Text));
+        Assert.Equal(text, string.Concat(sentence.Tokens.Select(token => token.Text)));
+    }
+
+    [Fact]
+    public void ParserRecoversSeveralClausesWithoutSplittingQuotedSemicolons()
+    {
+        const string text = "She reads while singing; birds fly; dogs run.";
+        var sentence = Assert.Single(ParseDocument(text).Sentences);
+        Assert.False(sentence.Understood);
+        Assert.Equal(new[] { "reads", "fly", "run" }, sentence.Nodes.OfType<ActionStatementNode>().Select(node => node.Action.Text));
+        Assert.Equal(text, string.Concat(sentence.Tokens.Select(token => token.Text)));
+
+        const string quoted = "She reads while singing \"a; b\".";
+        sentence = Assert.Single(ParseDocument(quoted).Sentences);
+        Assert.Single(sentence.Nodes.OfType<UnparsedTextNode>());
     }
 
     [Fact]
@@ -669,6 +946,12 @@ public sealed class PipelineTests
         Assert.All(syntax, node => Assert.Equal(node.Text, text.Substring(node.Location.Start, node.Location.Length)));
         Assert.Null(expression.Structure);
         Assert.Equal("math-unknown-command", expression.StructureDiagnostic?.Code);
+        Assert.Equal(expression.Source, expression.Unmapped?.Text);
+        using var json = JsonDocument.Parse(AstJson.Serialize(document));
+        var fallback = json.RootElement.GetProperty("contents")[0].GetProperty("sentences")[0]
+            .GetProperty("inlines")[0].GetProperty("math").GetProperty("unmapped");
+        Assert.Equal("MathUnmapped", fallback.GetProperty("type").GetString());
+        Assert.Equal(expression.Source, fallback.GetProperty("text").GetString());
     }
 
     [Fact]
@@ -808,9 +1091,78 @@ public sealed class PipelineTests
         var document = new HIVE.Parser().Parse(tokenization);
         var quote = Assert.IsType<OtherBlockNode>(Assert.Single(document.Contents));
         Assert.Empty(quote.Tables);
+        var fallback = Assert.Single(quote.UnmappedTables);
+        Assert.True(fallback.IncludesEnclosingBlock);
+        Assert.Equal(quote.Text, fallback.Text);
         Assert.Contains("$x^2$", quote.Text);
         Assert.Equal(text, string.Concat(document.Tokens.Select(token => token.Text)));
         Assert.Contains(tokenization.Diagnostics, diagnostic => diagnostic.Code == "missing-table-span");
+        var math = Assert.Single(document.UnmappedMath);
+        Assert.True(math.IncludesEnclosingBlock);
+        Assert.Contains("$x^2$", math.Text);
+        Assert.Equal(2, DocumentCoverage.Unmapped(document).Count);
+        using var json = JsonDocument.Parse(AstJson.Serialize(document));
+        Assert.True(json.RootElement.GetProperty("unmappedMath")[0].GetProperty("includesEnclosingBlock").GetBoolean());
+        Assert.True(json.RootElement.GetProperty("contents")[0].GetProperty("unmappedTables")[0].GetProperty("includesEnclosingBlock").GetBoolean());
+    }
+
+    [Fact]
+    public void DocumentPreservesUnmappedTableAndMathBlocks()
+    {
+        const string text = "| x |\n|---|\n| y |\n";
+        var tokenization = new MarkdownTokenizationResult(Tokenizer.Value.Tokenize(text), [])
+        {
+            Blocks = [new MarkdownBlockSpan(new Location(0, text.Length), MarkdownBlockKind.Table)]
+        };
+        var document = new HIVE.Parser().Parse(tokenization);
+        var fallback = Assert.IsType<TableUnmappedNode>(Assert.Single(document.Contents));
+        Assert.Equal(text, fallback.Text);
+        using var json = JsonDocument.Parse(AstJson.Serialize(document));
+        Assert.Equal("TableUnmapped", json.RootElement.GetProperty("contents")[0].GetProperty("type").GetString());
+        var partial = new TableBlockNode(new Location(0, text.Length), text) { SkippedRows = 1 };
+        Assert.Equal(text, partial.Unmapped?.Text);
+        Assert.Single(DocumentCoverage.Unmapped(document));
+
+        const string formula = "Unmapped $x$.";
+        var mathLocation = new Location(formula.IndexOf('$'), 3);
+        var mathTokens = new MarkdownTokenizationResult(Tokenizer.Value.Tokenize(formula), [])
+        {
+            Inlines = [new MarkdownInlineSpan(mathLocation, MarkdownInlineKind.Math)]
+        };
+        var mathDocument = new HIVE.Parser().Parse(mathTokens);
+        var unmapped = Assert.Single(DocumentCoverage.Unmapped(mathDocument));
+        Assert.Equal("$x$", Assert.IsType<MathUnmappedNode>(unmapped).Text);
+    }
+
+    [Fact]
+    public void DocumentMapsHtmlLinksAndImages()
+    {
+        const string text = "See <a href=\"https://example.org\">the source</a> and <img src=\"chart.png\" alt=\"Chart\">.";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        Assert.Contains(document.Inlines, inline => inline.Kind == MarkdownInlineKind.Link && inline.Destination == "https://example.org" && inline.Label == "the source");
+        Assert.Contains(document.Inlines, inline => inline.Kind == MarkdownInlineKind.Image && inline.Destination == "chart.png");
+    }
+
+    [Fact]
+    public void HtmlLinkMappingDoesNotCloseOnOtherTags()
+    {
+        const string text = "See <a href=\"https://example.org\"><abbr title=\"example\">ABC</abbr> source</a>.";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var link = Assert.Single(document.Inlines, inline => inline.Kind == MarkdownInlineKind.Link);
+        Assert.Equal("ABC source", link.Label);
+        Assert.EndsWith("</a>", text.Substring(link.Location.Start, link.Location.Length));
+    }
+
+    [Fact]
+    public void DocumentMapsHtmlFiguresWithoutLoadingImages()
+    {
+        const string text = "<figure>\n<img src=\"chart.png\" alt=\"Chart\">\n<figcaption>A <em>result</em></figcaption>\n</figure>\n";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var figure = Assert.IsType<FigureNode>(Assert.Single(document.Contents));
+        Assert.Equal("A result", figure.Caption);
+        Assert.Equal("chart.png", Assert.Single(figure.Images).Destination);
+        Assert.Equal("Chart", figure.Images[0].Alt);
+        Assert.Equal(figure.Text, text.Substring(figure.Location.Start, figure.Location.Length));
     }
 
     [Fact]

@@ -1,88 +1,207 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 
 namespace HIVE;
 
 internal static class LiteralParser
 {
-    private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;
-    private const string NumberPattern = @"[+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?";
-    private static readonly Regex Dates = new(
-        @"(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}/\d{1,2}/\d{4}|(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[ \t]+\d{1,2},?[ \t]+\d{4}|\d{1,2}[ \t]+(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[ \t]+\d{4})", Options);
-    private static readonly Regex Temperatures = new(
-        @"(?<value>" + NumberPattern + @")[ \t]*(?:°[ \t]*(?<symbol>[CFK])|degrees?[ \t]+(?<name>Celsius|Fahrenheit|Kelvin)|(?<kelvin>Kelvin|K))", Options);
     private static readonly string[] DateFormats =
     [
         "yyyy-M-d", "yyyy/M/d", "M/d/yyyy", "d/M/yyyy", "MMMM d, yyyy", "MMM d, yyyy",
         "MMMM d yyyy", "MMM d yyyy", "d MMMM yyyy", "d MMM yyyy"
     ];
 
+    private static readonly HashSet<string> Months = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
+        "Jan", "Feb", "Mar", "Apr", "Jun", "Jul", "Aug", "Sep", "Sept", "Oct", "Nov", "Dec"
+    };
+
     public static IReadOnlyList<LiteralNode> Parse(IReadOnlyList<Token> tokens)
     {
-        if (tokens.Count == 0)
-            return [];
-        var text = string.Concat(tokens.Select(token => token.Text));
-        var start = tokens[0].Location.Start;
-        var literals = new List<LiteralNode>();
-        var excluded = tokens.Where(token => token.Kind == TokenKind.Opaque).Select(token => token.Location).ToList();
-        for (var index = 0; index < tokens.Count; index++)
+        var result = new List<LiteralNode>();
+        for (var index = 0; index < tokens.Count;)
         {
-            var end = TokenCursor.NumericCitationEnd(tokens, index);
-            if (end < 0) continue;
-            excluded.Add(new Location(tokens[index].Location.Start, tokens[end].Location.End - tokens[index].Location.Start));
+            if (tokens[index].Kind == TokenKind.Opaque)
+            {
+                index++;
+                continue;
+            }
+            var citationEnd = TokenCursor.NumericCitationEnd(tokens, index);
+            if (citationEnd >= 0)
+            {
+                index = citationEnd + 1;
+                continue;
+            }
+            if (TryDate(tokens, index, out var date, out var end))
+                result.Add(date!);
+            else if (TryNumber(tokens, index, out var number, out end))
+            {
+                if (TryTemperature(tokens, index, end, number, out var temperature, out var temperatureEnd))
+                {
+                    result.Add(temperature!);
+                    end = temperatureEnd;
+                }
+                else result.Add(number!);
+            }
+            else
+            {
+                index++;
+                continue;
+            }
             index = end;
         }
+        return result;
+    }
 
-        bool IsExcluded(Location location) => excluded.Any(span => span.Start < location.End && location.Start < span.End);
-        bool Overlaps(Location location) => literals.Any(literal =>
-            literal.Location.Start < location.End && location.Start < literal.Location.End);
-        bool IsBounded(Match match) =>
-            (match.Index == 0 || !char.IsLetterOrDigit(text[match.Index - 1]) && text[match.Index - 1] is not '.' and not ',') &&
-            (match.Index + match.Length == text.Length || !char.IsLetterOrDigit(text[match.Index + match.Length]));
-
-        foreach (Match match in Dates.Matches(text))
+    private static bool TryDate(IReadOnlyList<Token> tokens, int start, out DateLiteralNode? date, out int end)
+    {
+        date = null;
+        end = start;
+        if (!StartsAtBoundary(tokens, start)) return false;
+        var index = start;
+        if (IsDigits(tokens, index) && index + 4 < tokens.Count && tokens[index + 1].Text is "-" or "/" &&
+            Adjacent(tokens, index, index + 1) && IsDigits(tokens, index + 2) && Adjacent(tokens, index + 1, index + 2) &&
+            tokens[index + 3].Text == tokens[index + 1].Text && Adjacent(tokens, index + 2, index + 3) &&
+            IsDigits(tokens, index + 4) && Adjacent(tokens, index + 3, index + 4) &&
+            (tokens[index].Text.Length == 4 || tokens[index + 1].Text == "/" && tokens[index + 4].Text.Length == 4))
         {
-            var location = new Location(start + match.Index, match.Length);
-            if (!IsBounded(match) || IsExcluded(location)) continue;
-            var dateText = Regex.Replace(match.Value, @"\bSept\b", "Sep", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-            var candidates = DateFormats.Select(format => DateOnly.TryParseExact(dateText, format,
-                    CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? (DateOnly?)date : null)
-                .Where(date => date.HasValue).Select(date => date!.Value).Distinct().Order().ToArray();
-            if (candidates.Length > 0) literals.Add(new DateLiteralNode(location, match.Value, candidates));
+            index += 5;
         }
-
-        foreach (Match match in Temperatures.Matches(text))
+        else if (index < tokens.Count && Months.Contains(tokens[index].Text))
         {
-            var location = new Location(start + match.Index, match.Length);
-            if (!IsBounded(match) || IsExcluded(location) || Overlaps(location) || !decimal.TryParse(match.Groups["value"].Value,
-                    NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out var value))
-                continue;
-            var unit = match.Groups["symbol"].Success ? match.Groups["symbol"].Value
-                : match.Groups["name"].Success ? match.Groups["name"].Value : match.Groups["kelvin"].Value;
-            literals.Add(new TemperatureLiteralNode(location, match.Value, value, char.ToUpperInvariant(unit[0]) switch
-            {
-                'C' => TemperatureUnit.Celsius,
-                'F' => TemperatureUnit.Fahrenheit,
-                _ => TemperatureUnit.Kelvin
-            }));
+            index++;
+            if (!SkipHorizontalSpace(tokens, ref index) || !IsDigits(tokens, index)) return false;
+            index++;
+            if (index < tokens.Count && tokens[index].Text == ",") index++;
+            if (!SkipHorizontalSpace(tokens, ref index) || !IsYear(tokens, index)) return false;
+            index++;
         }
-
-        for (var index = 0; index < tokens.Count; index++)
+        else if (IsDigits(tokens, index))
         {
-            var token = tokens[index];
-            if (token.Kind != TokenKind.Number) continue;
-            var location = token.Location;
-            var valueText = token.Text;
-            if (index > 0 && tokens[index - 1] is { Text: "+" or "-" } sign && sign.Location.End == location.Start &&
-                (index < 2 || tokens[index - 2].Kind is TokenKind.Whitespace or TokenKind.Symbol or TokenKind.Punctuation))
-            {
-                location = new Location(sign.Location.Start, location.End - sign.Location.Start);
-                valueText = sign.Text + valueText;
-            }
-            if (!IsExcluded(location) && !Overlaps(location) && decimal.TryParse(valueText, NumberStyles.Float | NumberStyles.AllowThousands,
-                    CultureInfo.InvariantCulture, out var value))
-                literals.Add(new NumberLiteralNode(location, valueText, value));
+            index++;
+            if (!SkipHorizontalSpace(tokens, ref index) || index >= tokens.Count || !Months.Contains(tokens[index].Text)) return false;
+            index++;
+            if (!SkipHorizontalSpace(tokens, ref index) || !IsYear(tokens, index)) return false;
+            index++;
         }
-        return literals.OrderBy(literal => literal.Location.Start).ToArray();
+        else return false;
+
+        if (!EndsAtBoundary(tokens, index)) return false;
+        var text = Text(tokens, start, index);
+        var normalized = string.Concat(tokens.Skip(start).Take(index - start).Select(token =>
+            token.Text.Equals("Sept", StringComparison.OrdinalIgnoreCase) ? "Sep" : token.Text));
+        var candidates = DateFormats.Select(format => DateOnly.TryParseExact(normalized, format,
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var value) ? (DateOnly?)value : null)
+            .Where(value => value.HasValue).Select(value => value!.Value).Distinct().Order().ToArray();
+        if (candidates.Length == 0) return false;
+        end = index;
+        date = new DateLiteralNode(Span(tokens, start, end), text, candidates);
+        return true;
+    }
+
+    private static bool TryNumber(IReadOnlyList<Token> tokens, int start, out NumberLiteralNode? number, out int end)
+    {
+        number = null;
+        end = start;
+        if (!StartsAtBoundary(tokens, start)) return false;
+        var index = start;
+        if (tokens[index].Text is "+" or "-")
+        {
+            if (index > 0 && tokens[index - 1].Location.End == tokens[index].Location.Start &&
+                tokens[index - 1].Kind is TokenKind.Number or TokenKind.Word or TokenKind.UnknownWord) return false;
+            index++;
+            if (index >= tokens.Count || !Adjacent(tokens, index - 1, index)) return false;
+        }
+        if (IsDigits(tokens, index))
+        {
+            var firstLength = tokens[index].Text.Length;
+            index++;
+            while (firstLength <= 3 && index + 1 < tokens.Count && tokens[index].Text == "," &&
+                   IsDigits(tokens, index + 1) && tokens[index + 1].Text.Length == 3 &&
+                   Adjacent(tokens, index - 1, index) && Adjacent(tokens, index, index + 1))
+                index += 2;
+            if (index + 1 < tokens.Count && tokens[index].Text == "." && IsDigits(tokens, index + 1) &&
+                Adjacent(tokens, index - 1, index) && Adjacent(tokens, index, index + 1)) index += 2;
+        }
+        else if (index + 1 < tokens.Count && tokens[index].Text == "." && IsDigits(tokens, index + 1) &&
+                 Adjacent(tokens, index, index + 1))
+            index += 2;
+        else return false;
+
+        if (index < tokens.Count && tokens[index].Text is "e" or "E" && Adjacent(tokens, index - 1, index))
+        {
+            var exponent = index + 1;
+            if (exponent < tokens.Count && tokens[exponent].Text is "+" or "-" && Adjacent(tokens, exponent - 1, exponent)) exponent++;
+            if (IsDigits(tokens, exponent) && Adjacent(tokens, exponent - 1, exponent)) index = exponent + 1;
+        }
+        if (!EndsAtBoundary(tokens, index)) return false;
+        var text = Text(tokens, start, index);
+        if (!decimal.TryParse(text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out var value))
+            return false;
+        end = index;
+        number = new NumberLiteralNode(Span(tokens, start, end), text, value);
+        return true;
+    }
+
+    private static bool TryTemperature(IReadOnlyList<Token> tokens, int start, int numberEnd, NumberLiteralNode? number,
+        out TemperatureLiteralNode? temperature, out int end)
+    {
+        temperature = null;
+        end = numberEnd;
+        var index = numberEnd;
+        SkipHorizontalSpace(tokens, ref index);
+        if (index >= tokens.Count) return false;
+        string unit;
+        if (tokens[index].Text == "°")
+        {
+            index++;
+            SkipHorizontalSpace(tokens, ref index);
+            if (index >= tokens.Count || tokens[index].Text.ToUpperInvariant() is not ("C" or "F" or "K")) return false;
+            unit = tokens[index++].Text;
+        }
+        else if (tokens[index].Text.Equals("degree", StringComparison.OrdinalIgnoreCase) ||
+                 tokens[index].Text.Equals("degrees", StringComparison.OrdinalIgnoreCase))
+        {
+            index++;
+            if (!SkipHorizontalSpace(tokens, ref index) || index >= tokens.Count ||
+                tokens[index].Text.ToLowerInvariant() is not ("celsius" or "fahrenheit" or "kelvin")) return false;
+            unit = tokens[index++].Text;
+        }
+        else if (tokens[index].Text.Equals("K", StringComparison.OrdinalIgnoreCase) ||
+                 tokens[index].Text.Equals("Kelvin", StringComparison.OrdinalIgnoreCase))
+            unit = tokens[index++].Text;
+        else return false;
+
+        if (!EndsAtBoundary(tokens, index)) return false;
+
+        var kind = char.ToUpperInvariant(unit[0]) switch
+        {
+            'C' => TemperatureUnit.Celsius,
+            'F' => TemperatureUnit.Fahrenheit,
+            _ => TemperatureUnit.Kelvin
+        };
+        end = index;
+        temperature = new TemperatureLiteralNode(Span(tokens, start, end), Text(tokens, start, end), number!.Value, kind);
+        return true;
+    }
+
+    private static bool IsDigits(IReadOnlyList<Token> tokens, int index) => index < tokens.Count && tokens[index].Kind == TokenKind.Number;
+    private static bool IsYear(IReadOnlyList<Token> tokens, int index) => IsDigits(tokens, index) && tokens[index].Text.Length == 4;
+    private static bool Adjacent(IReadOnlyList<Token> tokens, int first, int second) => tokens[first].Location.End == tokens[second].Location.Start;
+    private static bool StartsAtBoundary(IReadOnlyList<Token> tokens, int index) => index == 0 || !Adjacent(tokens, index - 1, index) ||
+        tokens[index - 1].Kind is not (TokenKind.Word or TokenKind.UnknownWord or TokenKind.Number);
+    private static bool EndsAtBoundary(IReadOnlyList<Token> tokens, int index) => index >= tokens.Count || !Adjacent(tokens, index - 1, index) ||
+        tokens[index].Kind is not (TokenKind.Word or TokenKind.UnknownWord or TokenKind.Number);
+    private static Location Span(IReadOnlyList<Token> tokens, int start, int end) =>
+        new(tokens[start].Location.Start, tokens[end - 1].Location.End - tokens[start].Location.Start);
+    private static string Text(IReadOnlyList<Token> tokens, int start, int end) =>
+        string.Concat(tokens.Skip(start).Take(end - start).Select(token => token.Text));
+
+    private static bool SkipHorizontalSpace(IReadOnlyList<Token> tokens, ref int index)
+    {
+        if (index >= tokens.Count || tokens[index].Kind != TokenKind.Whitespace ||
+            tokens[index].Text.Any(character => character is not (' ' or '\t'))) return false;
+        index++;
+        return true;
     }
 }

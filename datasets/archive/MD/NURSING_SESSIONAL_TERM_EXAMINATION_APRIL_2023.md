@@ -1,0 +1,17 @@
+# Silver Oak College Of Nursing, Ahmedabad
+
+SESSIONAL/TERM EXAMINATION - APRIL : **2023** 
+
+| Term Examination(Total Marks -50) Time : 12:45 pm to 2:45 pm                                                      |                                                                          |                                                  |                                                               |                                            |
+|-------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------|--------------------------------------------------|---------------------------------------------------------------|--------------------------------------------|
+| Date                                                                                                              | B.Sc. Sem-1                                                              |                                                  |                                                               |                                            |
+| nd Sessional Exam 2 Sessional Exam (Total Marks-30) Time : 10:15 am to 11:15 am B.Sc. Sem III st Sessional Exam 1 | F.Y. GNM st term test 1                                                  | S.Y. GNM st  term test 1                         |                                                               |                                            |
+| Applied Anatomy & Applied  Physiology (1060323101)                                                                | Applied Microbiology &  Infection Control including  Safety (1060323201) | Bio sciences                                     | Medical Surgical  Nursing-I                                   |                                            |
+| 26/04/2023                                                                                                        | Applied Sociology & Applied  Psychology (1060323102)                     | Pharmacology-I &  Pathology-I (1060323202)       | Behavioural sciences                                          | Medical Surgical  Nursing –II              |
+| 27/04/2023                                                                                                        | Nursing Foundation (Theory) (1060323103)                                 | Adult Health Nursing-I  (Theory)  (1060323203)   | Nursing Foundation                                            | Child Health Nursing                       |
+| 28/04/2023 29/04/2023                                                                                             | Communicative English (1060323104)                                       | Adult Health Nursing-I  (Practical) (1060323203) | Community health  Nursing                                     | Mental Health Nursing (Theory & Practical) |
+| 01/05/2023                                                                                                        | Nursing Foundation (Practical) (1060323103)                              | Nursing Foundation (Practical)                   | Medical Surgical  Nursing & Child  Health Nursing (Practical) |                                            |
+
+![0_image_0.png](0_image_0.png)
+
+Mr. Rushil Shah **Ms. Gunjan Bhavsar** 

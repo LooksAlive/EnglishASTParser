@@ -31,7 +31,7 @@ public sealed class Tokenizer
                 words = _matcher.MatchWord(text[start..position]);
                 kind = words.Count > 0 ? TokenKind.Word : TokenKind.UnknownWord;
             }
-            else if (text.TryReadNumber(ref position))
+            else if (text.TryReadDigits(ref position))
             {
                 kind = TokenKind.Number;
             }

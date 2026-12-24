@@ -1,0 +1,19 @@
+---
+title: "Table and math coverage"
+output: html_document
+---
+
+# Results
+
+The mean is $\frac{x_1 + x_2}{2}$; see [the source](https://example.org/data).
+
+| Sample | Estimate | Note |
+| :--- | ---: | :--- |
+| A | $2.5$ | first |
+| B | $\sqrt{9}$ | second |
+
+$$
+\sum_{i=1}^{n} x_i
+$$
+
+![Example chart](chart.png)

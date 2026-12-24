@@ -1,10 +1,9 @@
-using System.Text.RegularExpressions;
-
 namespace HIVE;
 
 internal sealed class TokenCursor
 {
     private readonly IReadOnlyList<Token> _tokens;
+    private readonly List<int> _lookahead = [];
     private int _lastConsumed = -1;
 
     public TokenCursor(IReadOnlyList<Token> tokens)
@@ -18,20 +17,22 @@ internal sealed class TokenCursor
 
     public Token? PeekNext(int offset = 1)
     {
-        var index = Position;
-        for (var seen = 0; seen < offset && index < _tokens.Count; seen++)
-            index = SkipFrom(index + 1);
+        if (offset <= 0) throw new ArgumentOutOfRangeException(nameof(offset));
+        while (_lookahead.Count < offset)
+        {
+            var previous = _lookahead.Count == 0 ? Position : _lookahead[^1];
+            if (previous >= _tokens.Count) return null;
+            _lookahead.Add(SkipFrom(previous + 1));
+        }
+        var index = _lookahead[offset - 1];
         return index < _tokens.Count ? _tokens[index] : null;
     }
-
-    public (int Position, int LastConsumed) Mark() => (Position, _lastConsumed);
-
-    public void Reset((int Position, int LastConsumed) mark) => (Position, _lastConsumed) = mark;
 
     public Token Consume()
     {
         var token = Current ?? throw new InvalidOperationException("No token remains to consume.");
         _lastConsumed = Position++;
+        _lookahead.Clear();
         SkipWhitespace();
         return token;
     }
@@ -53,20 +54,29 @@ internal sealed class TokenCursor
     public static bool HasKind(Token token, WordKind kind) =>
         token.Words.Any(word => word.Kind == kind) || ContractionHasKind(token, kind);
 
-    private static readonly Regex PronounContraction = new(
-        "^(i|you|he|she|it|we|they|that|there|here|who|what|where)['\u2019](s|m|re|ve|ll|d)$",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly HashSet<string> ContractedPronouns = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "i", "you", "he", "she", "it", "we", "they", "that", "there", "here", "who", "what", "where"
+    };
 
-    private static readonly Regex NegatedAuxiliary = new(
-        "^((do|does|did|is|are|was|were|has|have|had|could|would|should|must|might|ai)n['\u2019]t|can['\u2019]t|won['\u2019]t|cannot)$",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly HashSet<string> NegativeAuxiliaries = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "don't", "doesn't", "didn't", "isn't", "aren't", "wasn't", "weren't", "hasn't", "haven't", "hadn't",
+        "couldn't", "wouldn't", "shouldn't", "mustn't", "mightn't", "ain't", "can't", "won't", "cannot"
+    };
 
     // Pronoun + verb contractions ("it's", "I've") are one token that serves as both subject and verb.
-    public static bool IsPronounContraction(Token token) =>
-        token.Kind is TokenKind.Word or TokenKind.UnknownWord && PronounContraction.IsMatch(token.Text);
+    public static bool IsPronounContraction(Token token)
+    {
+        if (token.Kind is not (TokenKind.Word or TokenKind.UnknownWord)) return false;
+        var text = token.Text.Replace('\u2019', '\'');
+        var apostrophe = text.IndexOf('\'');
+        return apostrophe > 0 && ContractedPronouns.Contains(text[..apostrophe]) &&
+            text[(apostrophe + 1)..].ToLowerInvariant() is "s" or "m" or "re" or "ve" or "ll" or "d";
+    }
 
     public static bool IsNegatedAuxiliary(Token token) =>
-        token.Kind is TokenKind.Word or TokenKind.UnknownWord && NegatedAuxiliary.IsMatch(token.Text);
+        token.Kind is TokenKind.Word or TokenKind.UnknownWord && NegativeAuxiliaries.Contains(token.Text.Replace('\u2019', '\''));
 
     private static bool ContractionHasKind(Token token, WordKind kind) =>
         token.Words.Count == 0 &&

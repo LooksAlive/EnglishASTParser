@@ -22,16 +22,20 @@ internal sealed class GrammarParser
             var end = sentenceTokens[^1].Location.End;
             var tokensInSentence = sentenceTokens.ToArray();
             var parsed = new SentenceParser(tokensInSentence).Parse();
-            var partial = parsed is null ? new SentenceParser(tokensInSentence).ParsePrefix() : null;
+            var complete = parsed is not null && parsed.UnparsedLocation is null;
+            var recovery = complete ? (Remainder: (Location?)null, Segments: Array.Empty<GrammarRecovery>()) :
+                Recover(tokensInSentence, parsed?.UnparsedLocation ?? new Location(first, end - first));
             sentences.Add(new GrammarSentence(new Location(first, end - first), tokensInSentence)
             {
-                Clause = parsed?.Clause,
-                Coordinations = parsed?.Coordinations ?? [],
-                Fragment = parsed?.Fragment,
-                PartialClause = partial?.Clause,
-                UnparsedLocation = partial?.Remainder
+                Clause = complete ? parsed?.Clause : null,
+                Coordinations = complete ? parsed!.Coordinations : [],
+                Fragment = complete ? parsed?.Fragment : null,
+                PartialClause = complete ? null : parsed?.Clause,
+                PartialCoordinations = complete ? [] : parsed?.Coordinations ?? [],
+                UnparsedLocation = recovery.Remainder,
+                Recoveries = recovery.Segments
             });
-            if (parsed is null && tokensInSentence.Any(token =>
+            if (!complete && tokensInSentence.Any(token =>
                     token.Kind is TokenKind.Word or TokenKind.UnknownWord or TokenKind.Number))
             {
                 var content = tokensInSentence.Where(token => token.Kind != TokenKind.Whitespace).ToArray();
@@ -79,7 +83,7 @@ internal sealed class GrammarParser
 
             if (token.Kind == TokenKind.Whitespace && HasParagraphBreak(token.Text))
                 FinishParagraph();
-            else if (IsSentenceTerminator(token))
+            else if (IsSentenceTerminator(token) && !IsDecimalPoint(tokens, index))
                 sentenceEnded = true;
         }
 
@@ -89,6 +93,53 @@ internal sealed class GrammarParser
 
     private static bool IsSentenceTerminator(Token token) =>
         token.Kind == TokenKind.Punctuation && token.Text is "." or "..." or "!" or "?";
+
+    private static bool IsDecimalPoint(IReadOnlyList<Token> tokens, int index) =>
+        tokens[index].Text == "." && index + 1 < tokens.Count && tokens[index + 1].Kind == TokenKind.Number &&
+                tokens[index].Location.End == tokens[index + 1].Location.Start &&
+                !(index > 0 && tokens[index - 1].Location.End == tokens[index].Location.Start &&
+                    tokens[index - 1].Kind is TokenKind.Word or TokenKind.UnknownWord);
+
+    private static (Location? Remainder, GrammarRecovery[] Segments) Recover(IReadOnlyList<Token> tokens, Location remainder)
+    {
+        var segments = new List<GrammarRecovery>();
+        var scan = 0;
+        while (scan < tokens.Count && tokens[scan].Location.End <= remainder.Start) scan++;
+        var lastContent = tokens.Count - 1;
+        while (lastContent >= scan && tokens[lastContent].Kind is not (TokenKind.Word or TokenKind.UnknownWord or TokenKind.Number))
+            lastContent--;
+        var boundaries = new List<int>();
+        var depth = 0;
+        var quoted = false;
+        for (; scan < lastContent; scan++)
+        {
+            var token = tokens[scan];
+            if (token.Kind == TokenKind.Opaque) continue;
+            if (token.Text is "\"" or "“" or "”") quoted = !quoted;
+            else if (!quoted && token.Text is "(" or "[" or "{") depth++;
+            else if (!quoted && token.Text is ")" or "]" or "}") depth = Math.Max(0, depth - 1);
+            else if (!quoted && depth == 0 && token.Text == ";") boundaries.Add(scan);
+        }
+        if (boundaries.Count == 0) return (remainder, []);
+
+        var first = new Location(remainder.Start, tokens[boundaries[0]].Location.End - remainder.Start);
+        for (var index = 0; index < boundaries.Count; index++)
+        {
+            var start = boundaries[index] + 1;
+            var end = index + 1 < boundaries.Count ? boundaries[index + 1] + 1 : tokens.Count;
+            var slice = tokens.Skip(start).Take(end - start).ToArray();
+            if (slice.Length == 0) continue;
+            var parsed = new SentenceParser(slice).Parse();
+            if (parsed is null)
+                segments.Add(new GrammarRecovery(null, new Location(slice[0].Location.Start, slice[^1].Location.End - slice[0].Location.Start)));
+            else
+            {
+                segments.Add(new GrammarRecovery(parsed, null));
+                if (parsed.UnparsedLocation is { } unparsed) segments.Add(new GrammarRecovery(null, unparsed));
+            }
+        }
+        return (first, segments.ToArray());
+    }
 
     private static bool HasParagraphBreak(string text)
     {

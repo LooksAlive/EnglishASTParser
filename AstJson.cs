@@ -18,6 +18,7 @@ public sealed class AstJson(AstJsonOptions? options = null)
     {
         ["text"] = document.Text,
         ["contents"] = Array(document.Contents, ConvertNode),
+        ["unmappedMath"] = Array(document.UnmappedMath, ConvertNode),
         ["diagnostics"] = Array(document.Diagnostics, diagnostic => WithLocation(new JsonObject
         {
             ["code"] = diagnostic.Code,
@@ -32,11 +33,13 @@ public sealed class AstJson(AstJsonOptions? options = null)
         {
             ["text"] = sentence.Text,
             ["understood"] = sentence.Understood,
+            ["status"] = sentence.Status.ToString(),
             ["nodes"] = Array(sentence.Nodes, ConvertNode)
         };
         if (_options.IncludeWords) json["tokens"] = Array(sentence.Tokens, ConvertToken);
         AddItems(json, "literals", sentence.Literals);
         AddItems(json, "inlines", sentence.Inlines);
+        AddItems(json, "associations", sentence.Associations);
         return WithLocation(json, sentence.Location);
     }
 
@@ -45,12 +48,19 @@ public sealed class AstJson(AstJsonOptions? options = null)
         var json = new JsonObject();
         switch (node)
         {
+            case AssociationNode association:
+                json["type"] = "Association";
+                json["link"] = ConvertNode(association.Link);
+                json["separator"] = association.Separator.Text;
+                json["description"] = association.Description;
+                break;
             case InlineNode inline:
                 json["type"] = "Inline";
                 json["kind"] = inline.Kind.ToString();
                 if (inline.Label is not null) json["label"] = inline.Label;
                 if (inline.Destination is not null) json["destination"] = inline.Destination;
                 if (inline.Math is not null) json["math"] = ConvertNode(inline.Math);
+                if (inline.UnmappedMath is not null) json["unmappedMath"] = ConvertNode(inline.UnmappedMath);
                 json["location"] = new JsonObject { ["start"] = inline.Location.Start, ["length"] = inline.Location.Length };
                 break;
             case MathExpressionNode expression:
@@ -62,6 +72,7 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 if (!expression.IsTerminated) json["isTerminated"] = false;
                 json["syntax"] = ConvertNode(expression.Syntax);
                 if (expression.Structure is not null) json["structure"] = ConvertMathStructure(expression.Structure);
+                if (expression.Unmapped is not null) json["unmapped"] = ConvertNode(expression.Unmapped);
                 if (expression.StructureDiagnostic is { } warning)
                     json["structureDiagnostic"] = WithLocation(new JsonObject
                     {
@@ -123,6 +134,7 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 json["type"] = "MathBlock";
                 json["text"] = math.Text;
                 if (math.Expression is not null) json["expression"] = ConvertNode(math.Expression);
+                if (math.Unmapped is not null) json["unmapped"] = ConvertNode(math.Unmapped);
                 break;
             case TableBlockNode table:
                 json["type"] = "TableBlock";
@@ -132,12 +144,36 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 json["rows"] = Array(table.Rows, ConvertTableRow);
                 if (table.SkippedRows > 0) json["skippedRows"] = table.SkippedRows;
                 if (table.SkippedColumns > 0) json["skippedColumns"] = table.SkippedColumns;
+                if (table.Unmapped is not null) json["unmapped"] = ConvertNode(table.Unmapped);
+                break;
+            case TableUnmappedNode table:
+                json["type"] = "TableUnmapped";
+                json["text"] = table.Text;
+                json["reason"] = table.Reason;
+                if (table.IncludesEnclosingBlock) json["includesEnclosingBlock"] = true;
+                break;
+            case MathUnmappedNode math:
+                json["type"] = "MathUnmapped";
+                json["text"] = math.Text;
+                json["reason"] = math.Reason;
+                if (math.IncludesEnclosingBlock) json["includesEnclosingBlock"] = true;
                 break;
             case ImageBlockNode image:
                 json["type"] = "ImageBlock";
                 json["text"] = image.Text;
                 if (image.Alt is not null) json["alt"] = image.Alt;
                 if (image.Destination is not null) json["destination"] = image.Destination;
+                break;
+            case FigureNode figure:
+                json["type"] = "Figure";
+                json["text"] = figure.Text;
+                if (figure.Caption is not null) json["caption"] = figure.Caption;
+                json["images"] = Array(figure.Images, image => new JsonObject
+                {
+                    ["destination"] = image.Destination,
+                    ["alt"] = image.Alt,
+                    ["title"] = image.Title
+                });
                 break;
             case OtherBlockNode block:
                 json["type"] = "Block";
@@ -146,6 +182,8 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 if (block.Detail is not null) json["detail"] = block.Detail;
                 AddItems(json, "inlines", block.Inlines);
                 AddItems(json, "tables", block.Tables);
+                AddItems(json, "unmappedTables", block.UnmappedTables);
+                AddItems(json, "associations", block.Associations);
                 break;
             case UnparsedTextNode:
                 json["type"] = "UnparsedText";

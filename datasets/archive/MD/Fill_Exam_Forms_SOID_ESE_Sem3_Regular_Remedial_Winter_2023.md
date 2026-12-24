@@ -1,0 +1,55 @@
+Date:-06/10/2023
+
+![0_image_0.png](0_image_0.png)
+
+Ref: Exam/W2023/ExamForms/24
+
+# Circular Instructions To Fill Exam Forms For Winter -2023 End Semester Examination Semester 3 Rd (Regular / Remedial)
+
+## [Only Applicable For Bachelor Of Design & Diploma In Design]
+
+To make the examination system more reliable, transparent and accountable and to promote the digitalization in the system, Silver Oak University (SOU) has taken a step forward for it's students through online end semester exam form filling with given link and pay their exam fees through a digital gateway.
+
+Instructions:
+1. For filling exam form and payment student has to visit below given link.
+
+2. Kindly refer instruction / guideline.
+
+3. A student has to strictly follow the exam form schedule as per Table –A.
+
+4. For any query regarding the exam form kindly contact your HOD/Class coordinator only. 5. If student finds any mismatch in name, enrolment no, subject code, subject name and any other details, they have to immediately contact their respective HOD / Class coordinator.
+
+6. Link or QR Code for filling Remedial **Exam Form** & End Semester Exam Fees payment:-
+https://studentportal.silveroakuni.ac.in/UMSStudents/login.aspx
+
+| Table - A                                   | Exam Fees (Rs.)           |                             |                            |
+|---------------------------------------------|---------------------------|-----------------------------|----------------------------|
+| Exam Fee + Penalty = Total  Fees            |                           |                             |                            |
+| Sr.No.                                      | Description               | Penalty Type                | Start and End  Date        |
+| Exam Form for Semester 3                    | 07/10/2023 to  13/10/2023 | 2500/-                      |                            |
+| Regular                                     | Without Penalty           |                             |                            |
+| 1.                                          | Exam Form for Semester 3  | 07/10/2023 to  13/10/2023   | 1000/-                     |
+| Remedial                                    |                           |                             |                            |
+| 2.                                          | Exam Form for Semester 3  | 14/10/2023 to               |                            |
+| Regular / Remedial                          | Penalty Phase-I           | 20/10/2023                  | Exam Fees + Rs 500 penalty |
+| Exam Form for Semester 3 Regular / Remedial | Penalty Phase-II          | 21/10/2023 to               |                            |
+| 3.                                          | 27/10/2023                | Exam Fees + Rs 1000 penalty |                            |
+| Note: -                                     |                           |                             |                            |
+
+![0_image_1.png](0_image_1.png)
+
+3.
+
+Exam Form for Semester 3
+
+Regular / Remedial Penalty Phase-II 21/10/2023 to 
+
+27/10/2023 Exam Fees + Rs 1000 penalty
+
+Note: -
+
+1) **No request will be granted to accept Late Exam Form after 27/10/2023.**
+
+2) Those students who have back log only in Mid (CIE -Theory), Internal (CIE - Practical) and V **(ESE** –
+
+Practical) component, will have to fill the **exam forms without fails.**

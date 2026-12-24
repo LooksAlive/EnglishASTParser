@@ -17,11 +17,26 @@ The sentence file is copied to build/publish output alongside the application.
 Missing or malformed JSON, an empty array, and null/blank sentences produce an
 explicit error and nonzero exit code.
 
-The console shows totals and percentages. Each JSON entry (or the entire `--input`
+The console shows totals and percentages, including fully understood and partially parsed sentences.
+Each JSON entry (or the entire `--input`
 document) counts as one item. It passes when the parser returns exactly one
 understood sentence, including a recognized fragment; multiple sentences or an
 unsupported sentence count as failure. Unknown-word diagnostics alone do not
 cause failure. This measures coverage, not whether the AST is linguistically correct.
+
+To test the Markdown documents in the archive instead:
+
+```powershell
+dotnet run --project .\HIVE.csproj -- --corpus .\datasets\archive --limit 5
+```
+
+`--limit` is optional and must be positive. Files are selected in deterministic path order;
+`.md`, `.markdown`, and `.rmd` matching is case-insensitive. Each file is handled independently, and an unreadable
+or invalid file is recorded as an error without stopping the remaining files. In this mode a
+document passes when all its parsed sentences are understood and no table or math fallback
+is present. Results include `unmappedCount` and conversion diagnostics when available.
+This is a coverage measure, not proof of correct interpretation. The archive is user-provided;
+its external references are not fetched. Use `--rmd <directory>` to select only R Markdown files.
 
 To read a file instead and optionally write diagnostics:
 
@@ -55,10 +70,29 @@ Standalone `.bib`, PDF and Word files are not yet supported.
 
 ## How the downloaded WordNet is read
 
+By default the application caches the preprocessed database in
+`<LocalApplicationData>/HIVE/wordnet-cache.bin`. The first run reads the original files and
+builds the cache; subsequent runs reconstruct the database and shared synset references from
+the cache. A version, source directory, source file sizes and modification times, and a cache
+checksum guard reuse. If a source file changes, the cache is stale and is rebuilt; changes that
+deliberately preserve both size and timestamp require a manual rebuild. Invalid or unavailable
+caches fall back to the original reader. An existing unrecognized file at the cache path is
+never overwritten.
+
+```powershell
+dotnet run --project .\HIVE.csproj -- --wordnet-raw
+dotnet run --project .\HIVE.csproj -- --wordnet-rebuild
+dotnet run --project .\HIVE.csproj -- --wordnet-cache .\wordnet-cache.bin
+```
+
+`--wordnet-raw` bypasses the cache; `--wordnet-rebuild` rereads the source and refreshes it.
+The cache path must differ from the results and report paths. Cache read/write problems do not
+prevent parsing when the original database is available.
+
 `WordNetReader.Read(directory)` reads the existing files directly as UTF-8.
 No downloads, regexes, external libraries or generated dictionaries are needed.
 The result is a `WordNetDatabase` containing explicit C# structures from
-[WordNet.cs](WordNet.cs):
+[WordNet/WordNet.cs](WordNet/WordNet.cs):
 
 | Files | In-memory structures |
 | --- | --- |
@@ -109,11 +143,12 @@ IReadOnlyList<Token> tokens = tokenizer.Tokenize("The children saw dogs.");
 ```
 
 `Tokenizer` walks characters directly, retaining whitespace and special
-characters as tokens. It groups letters into words and digits into numbers.
+characters as tokens. It groups letters into words and consecutive digits into digit-run tokens.
 Internal apostrophes/hyphens stay with words (`can't`, `well-known`); trailing
-apostrophes are separate. Decimal numbers, comma thousands groups and scientific
-notation are supported. Punctuation/symbols are retained, including grouped
-`...` and `--`. No regular expressions are used.
+apostrophes are separate. Decimal separators, signs, and exponent markers remain separate
+tokens; the literal parser assembles numbers, dates and temperatures later. Punctuation/symbols
+are retained, including grouped `...` and `--`. The project's lexer and grammar use no regular
+expressions; the OfficeIMO Markdown and LaTeX front ends are external libraries.
 
 Token rules are string extensions in `TokenizerExtensions.cs`. Add a rule to
 the ordered checks in `Tokenizer.Tokenize` before the punctuation/symbol
@@ -126,6 +161,7 @@ Pandoc-style `[@key]` citations are also opaque. These tokens remain in the
 stream but their contents are not matched as English words. Other Markdown
 syntax remains in the stream as ordinary tokens. The tokenization result also
 contains source-backed Markdown block and inline spans.
+OfficeIMO analyzes Markdown structure and math separately from the English token grammar.
 
 Each token has the exact source `Text`, a `Location` (`Start`, `Length`, exclusive
 `End`, in UTF-16 indices), a `Kind` and its possible `Words`:
@@ -186,6 +222,8 @@ can overlap, for example in contractions or nested modifiers; use document token
 	math is attached to its cell. The whole table retains exact original source, including escapes.
 	Nested tables are mapped when source spans are available. If a nested table or its math lacks
 	a source span, the enclosing block remains intact and a `markdown-ast` warning reports the omission.
+	`TableUnmappedNode` retains the original table or, when necessary, the explicitly marked enclosing
+	block; partially skipped tables also expose this fallback.
 - `MathExpressionNode` preserves source, notation and a source-located LaTeX syntax tree. A second
 	`Structure` tree represents common mathematical forms such as fractions, roots, scripts, large
 	operators and matrices. The structural parser does not expand macros, evaluate expressions,
@@ -194,19 +232,27 @@ can overlap, for example in contractions or nested modifiers; use document token
 	not guarantee semantic completeness. Structural nodes do not have individual source offsets;
 	use the lossless syntax tree for source mapping. `IsLossless` describes syntax coverage, not
 	mathematical correctness.
+	`MathUnmappedNode` preserves the expression source whenever its structure is unavailable or incomplete;
+	when the source span is unavailable it explicitly retains the enclosing block instead.
 - `OtherBlockNode` preserves recognized lists, quotations, thematic breaks, front matter, HTML,
-	and other non-paragraph blocks as source text with a kind. Their internal structure is not yet
-	analyzed. Structural recognition depends on source spans supplied by OfficeIMO.
+	and other non-paragraph blocks as source text with a kind. Link-description pairs in lists are
+	represented as `AssociationNode` values; other list structures remain unparsed. Structural
+	recognition depends on source spans supplied by OfficeIMO.
 - `InlineNode` records source-backed links, images, numeric and Pandoc-style citations, inline code,
 	and inline math. Links and images include labels/destinations where available. Inline nodes are
 	available on the document and in their sentence, heading or other containing block. Math is
 	recognized in `$...$`, `$$...$$`, `\(...\)`, `\[...\]`, supported LaTeX math environments,
 	and `math` fences. Math in code chunks is not interpreted. No link is fetched, citation resolved,
 	or code/math evaluated.
+- Markdown links and images and raw HTML anchors and images expose their destinations. Raw HTML
+	`<figure>` blocks expose their caption and image metadata as `FigureNode`; resources are never fetched.
 - `UnparsedTextNode` is a UTF-16 source range, not a second copy of the input. When a sentence has
 	a recognizable initial clause followed by unsupported text, the sentence contains the action
-	followed by an unparsed continuation; otherwise it contains one unparsed range. `Understood`
-	remains false and the diagnostic remains present. Partial clause analysis is heuristic.
+	followed by an unparsed continuation. Recovery can continue at a top-level semicolon, retaining
+	later parsed clauses as well as the unparsed range. `Understood` remains false and the diagnostic
+	remains present. `Status` distinguishes `Understood`, `Partial`, and `Unparsed`; analysis is heuristic.
+- `AssociationNode` links a recognized URL or Markdown link to a same-line description after a
+	spaced dash or colon. It preserves the separator and description tokens without fetching the URL.
 
 ### Literals
 
@@ -233,7 +279,7 @@ The following are not yet interpreted beyond the source-backed nodes above:
 
 - Structured list items, nested quotations, callouts, footnotes and definitions.
 - Non-pipe Pandoc tables, raw HTML tables in `.Rmd`, rich table captions and generated R output.
-- Image captions, embedded media, figures and their cross-references.
+- Rich image captions, other embedded media and figure cross-references.
 - Bibliography entries, citation targets, footnote targets and resolved links between sections.
 - Complete TeX macro expansion, symbolic algebra, equation solving and language-specific code syntax.
 - Times, time zones, durations, currencies, percentages, measurements and locale-aware dates/numbers.
@@ -247,7 +293,8 @@ whitespace-only input is retained. Blank lines split paragraphs and `.`, `...`,
 `!`, and `?` end sentences using a simple punctuation heuristic. Abbreviations,
 quoted text and other ambiguous cases are not linguistically resolved.
 `SentenceParser` parses clauses and phrases using `TokenCursor` for token
-navigation and lexical checks. A clause has a subject noun phrase, a verb phrase, an optional
+navigation and lexical checks. Its cursor moves forward and uses lookahead for ambiguous phrases;
+unsupported blocks are retained and recovery continues at a later boundary. A clause has a subject noun phrase, a verb phrase, an optional
 object and prepositional phrases. Additional complete clauses joined by `and`, `or`, or `but`
 are coordinations. Subordinate clauses nest up to 128 deep. An unsupported sentence yields an
 `unparsed-sentence` diagnostic and may retain a parsed prefix.

@@ -12,8 +12,12 @@ internal sealed record GrammarSentence(Location Location, IReadOnlyList<Token> T
     public IReadOnlyList<CoordinatedClauseNode> Coordinations { get; init; } = [];
     public FragmentNode? Fragment { get; init; }
     public ClauseNode? PartialClause { get; init; }
+    public IReadOnlyList<CoordinatedClauseNode> PartialCoordinations { get; init; } = [];
     public Location? UnparsedLocation { get; init; }
+    public IReadOnlyList<GrammarRecovery> Recoveries { get; init; } = [];
 }
+
+internal sealed record GrammarRecovery(SentenceParse? Parsed, Location? UnparsedLocation);
 
 // A verbless sentence such as a heading ("Introduction.") or a title ("Reason for discrimination.").
 internal sealed record FragmentNode(Location Location, NounPhraseNode Head) : SyntaxNode(Location)

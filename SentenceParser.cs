@@ -1,7 +1,8 @@
 namespace HIVE;
 
 internal sealed record SentenceParse(
-    ClauseNode? Clause, IReadOnlyList<CoordinatedClauseNode> Coordinations, FragmentNode? Fragment = null);
+    ClauseNode? Clause, IReadOnlyList<CoordinatedClauseNode> Coordinations, FragmentNode? Fragment = null,
+    Location? UnparsedLocation = null);
 
 internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
 {
@@ -23,24 +24,12 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
     private TokenCursor _cursor = new(tokens);
     private int _steps;
     private bool _tooDeep;
+    private FragmentNode? _fragment;
 
     public SentenceParse? Parse()
     {
         var parsed = ParseClauseSentence();
-        if (parsed is not null)
-            return parsed;
-
-        _cursor = new TokenCursor(tokens);
-        return ParseFragment();
-    }
-
-    public (ClauseNode Clause, Location Remainder)? ParsePrefix()
-    {
-        var clause = ParseClause();
-        if (clause is null || _tooDeep || _cursor.Current is null || TokenCursor.IsClosingPunctuation(_cursor.Current))
-            return null;
-        var end = tokens[^1].Location.End;
-        return (clause, new Location(clause.Location.End, end - clause.Location.End));
+        return parsed ?? (_fragment is null ? null : new SentenceParse(null, [], _fragment));
     }
 
     private SentenceParse? ParseClauseSentence()
@@ -50,67 +39,46 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
             return null;
 
         var coordinations = new List<CoordinatedClauseNode>();
+        var parsedEnd = clause.Location.End;
         while (_cursor.Current is { } conjunction && IsClauseConjunction(conjunction))
         {
             _cursor.Consume();
             var next = ParseClause();
             if (next is null)
-                return null;
+                return _tooDeep ? null : new SentenceParse(clause, coordinations, UnparsedLocation:
+                    new Location(parsedEnd, tokens[^1].Location.End - parsedEnd));
             coordinations.Add(new CoordinatedClauseNode(conjunction, next));
+            parsedEnd = next.Location.End;
         }
 
-        return AtEnd() ? new SentenceParse(clause, coordinations.ToArray()) : null;
+        return AtEnd() ? new SentenceParse(clause, coordinations.ToArray()) :
+            new SentenceParse(clause, coordinations.ToArray(), UnparsedLocation:
+                new Location(parsedEnd, tokens[^1].Location.End - parsedEnd));
     }
 
-    private SentenceParse? ParseFragment()
+    private FragmentNode? FinishFragment(int start, NounPhraseNode subject)
     {
-        var start = _cursor.Position;
-        var head = ParseNounPhrase(stopAtVerb: false);
-        if (head is null)
-            return ParseShortFragment();
-
-        var modifiers = ParsePrepositionalPhrases(stopAtVerb: false);
-        if (modifiers is null)
-            return null;
-
-        // "Marion, Ohio" and "Saturday, October 19, 2013" are comma-separated noun phrases.
         var appositions = new List<NounPhraseNode>();
-        while (_cursor.Current is { } comma && TokenCursor.IsComma(comma))
+        while (_cursor.Current is { } comma && TokenCursor.IsComma(comma) &&
+               _cursor.PeekNext() is { } next && TokenCursor.IsNominal(next))
         {
-            var mark = _cursor.Mark();
             _cursor.Consume();
             if (ParseNounPhrase(stopAtVerb: false) is not { } apposition)
-            {
-                _cursor.Reset(mark);
                 break;
-            }
             appositions.Add(apposition);
         }
-
+        var head = subject with
+        {
+            Location = new Location(subject.Tokens[0].Location.Start,
+                subject.Tokens[^1].Location.End - subject.Tokens[0].Location.Start),
+            Modifiers = []
+        };
         var fragment = new FragmentNode(_cursor.LocationFrom(start), head)
         {
-            Modifiers = modifiers,
+            Modifiers = subject.Modifiers,
             Appositions = appositions
         };
-        return AtEnd() ? new SentenceParse(null, [], fragment) : null;
-    }
-
-    // One or two stray words ("Published", "Ooh.") form a minimal fragment.
-    private SentenceParse? ParseShortFragment()
-    {
-        _cursor = new TokenCursor(tokens);
-        var start = _cursor.Position;
-        var count = 0;
-        while (_cursor.Current is { } token && token.Kind is TokenKind.Word or TokenKind.UnknownWord or TokenKind.Number)
-        {
-            _cursor.Consume();
-            count++;
-        }
-        if (count is 0 or > 2)
-            return null;
-
-        var head = NounPhraseAnalyzer.Analyze(new NounPhraseNode(_cursor.LocationFrom(start), _cursor.TokensFrom(start)));
-        return AtEnd() ? new SentenceParse(null, [], new FragmentNode(head.Location, head)) : null;
+        return AtEnd() ? fragment : null;
     }
 
     // Trailing pauses (":", ";", ",") and closing punctuation do not change the structure.
@@ -141,33 +109,31 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
             }
 
             if (TokenCursor.IsAuxiliary(first) && TokenCursor.HasKind(first, WordKind.Verb) &&
-                ParseInvertedClause(start, leadIns, first, depth) is { } inverted)
-                return inverted;
+                _cursor.PeekNext() is { } next && TokenCursor.IsNominal(next) &&
+                tokens.LastOrDefault(token => token.Kind != TokenKind.Whitespace)?.Text == "?")
+                return ParseInvertedClause(start, leadIns, first, depth);
+            if (depth == 0 && TokenCursor.HasKind(first, WordKind.Verb) && !TokenCursor.IsNominalHead(first))
+                return ParsePredicate(start, leadIns, new NounPhraseNode(new Location(first.Location.Start, 0), []), depth);
         }
 
-        var subjectMark = _cursor.Mark();
         var subject = ParseSubject();
         if (subject is not null && ParsePredicate(start, leadIns, subject, depth) is { } clause)
             return clause;
+        if (depth == 0 && leadIns.Count == 0 && subject is not null && subject.Tokens.Count > 0)
+        {
+            _fragment = FinishFragment(start, subject);
+            return null;
+        }
 
-        // Imperatives ("Place a cotton ball under your can.") have no subject.
-        _cursor.Reset(subjectMark);
-        if (depth == 0 && _cursor.Current is { } verb && TokenCursor.HasKind(verb, WordKind.Verb) &&
-            !TokenCursor.IsNominalHead(verb))
-            return ParsePredicate(start, leadIns, new NounPhraseNode(new Location(verb.Location.Start, 0), []), depth);
         return null;
     }
 
     // Questions such as "Did I give him some?" put the auxiliary before the subject.
     private ClauseNode? ParseInvertedClause(int start, IReadOnlyList<AdverbialNode> leadIns, Token auxiliary, int depth)
     {
-        var mark = _cursor.Mark();
         _cursor.Consume();
         var subject = ParseSubject();
-        var clause = subject is null ? null : ParsePredicate(start, leadIns, subject, depth, auxiliary);
-        if (clause is null)
-            _cursor.Reset(mark);
-        return clause;
+        return subject is null ? null : ParsePredicate(start, leadIns, subject, depth, auxiliary);
     }
 
     private ClauseNode? ParsePredicate(
@@ -187,7 +153,7 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
 
         while (_cursor.Current is { } token && _steps++ <= MaxSteps)
         {
-            var mark = _cursor.Mark();
+            var tokenStart = _cursor.Position;
             if (TokenCursor.IsComma(token))
             {
                 // A nested clause ends at a comma so the enclosing clause can continue.
@@ -197,14 +163,14 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
                 continue;
             }
 
-            if (IsSubordinator(token))
+            if (IsSubordinator(token) && CanStartSubordinate())
             {
                 if (TryParseSubordinate(depth) is { } subordinate)
                 {
                     subordinates.Add(subordinate);
                     continue;
                 }
-                _cursor.Reset(mark);
+                break;
             }
 
             if (IsClauseConjunction(token))
@@ -214,17 +180,13 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
                     _cursor.PeekNext(2) is { } infinitiveHead && TokenCursor.HasKind(infinitiveHead, WordKind.Verb))
                 {
                     _cursor.Consume();
-                    var coordinatedInfinitive = ParseInfinitive();
-                    if (coordinatedInfinitive is not null)
+                    var coordinatedInfinitive = ParseInfinitive()!;
+                    infinitives.Add(coordinatedInfinitive with
                     {
-                        infinitives.Add(coordinatedInfinitive with
-                        {
-                            Location = new Location(token.Location.Start, coordinatedInfinitive.Location.End - token.Location.Start),
-                            Conjunction = token
-                        });
-                        continue;
-                    }
-                    _cursor.Reset(mark);
+                        Location = new Location(token.Location.Start, coordinatedInfinitive.Location.End - token.Location.Start),
+                        Conjunction = token
+                    });
+                    continue;
                 }
                 if (_cursor.PeekNext() is { } preposition &&
                     TokenCursor.HasKind(preposition, WordKind.Preposition) &&
@@ -232,39 +194,35 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
                     !(preposition.Text.Equals("to", StringComparison.OrdinalIgnoreCase) &&
                       _cursor.PeekNext(2) is { } infinitiveVerb && TokenCursor.HasKind(infinitiveVerb, WordKind.Verb)))
                 {
-                    _cursor.Consume();
-                    var phraseStart = _cursor.Position;
-                    if (ParsePrepositionalPhrase(stopAtVerb: true) is { } leadIn &&
-                        _cursor.Current is { } predicate && TokenCursor.HasKind(predicate, WordKind.Verb) &&
+                    if (PreviewNounPhrase(2, stopAtVerb: true, out var afterLeadIn) &&
+                        LookAhead(afterLeadIn) is { } predicate && TokenCursor.HasKind(predicate, WordKind.Verb) &&
                         !TokenCursor.IsNominalHead(predicate))
                     {
+                        _cursor.Consume();
+                        var phraseStart = _cursor.Position;
+                        var leadIn = ParsePrepositionalPhrase(stopAtVerb: true)!;
                         var adverbial = new AdverbialNode(leadIn.Location, _cursor.TokensFrom(phraseStart), leadIn);
                         if (ParsePredicate(phraseStart, [adverbial], subject, depth) is { } coordinatedPredicate)
                         {
                             coordinations.Add(new CoordinatedClauseNode(token, coordinatedPredicate));
                             continue;
                         }
-                        _cursor.Reset(mark);
                         break;
                     }
-                    _cursor.Reset(mark);
-                    if (modifiers.Count > 0)
+                    if (modifiers.Count > 0 && PreviewNounPhrase(2, stopAtVerb: false, out _))
                     {
                         _cursor.Consume();
-                        if (ParsePrepositionalPhrase(stopAtVerb: false) is { } coordinatedModifier)
+                        var coordinatedModifier = ParsePrepositionalPhrase(stopAtVerb: false)!;
+                        modifiers.Add(coordinatedModifier with
                         {
-                            modifiers.Add(coordinatedModifier with
-                            {
-                                Location = new Location(token.Location.Start, coordinatedModifier.Location.End - token.Location.Start),
-                                Conjunction = token
-                            });
-                            continue;
-                        }
-                        _cursor.Reset(mark);
+                            Location = new Location(token.Location.Start, coordinatedModifier.Location.End - token.Location.Start),
+                            Conjunction = token
+                        });
+                        continue;
                     }
                 }
                 if (_cursor.PeekNext() is { } next && TokenCursor.HasKind(next, WordKind.Verb) &&
-                    !TokenCursor.IsNominalHead(next))
+                    (!TokenCursor.IsNominalHead(next) || TokenCursor.IsAuxiliary(next)))
                 {
                     _cursor.Consume();
                     var predicate = ParsePredicate(_cursor.Position, [], subject, depth);
@@ -273,7 +231,6 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
                         coordinations.Add(new CoordinatedClauseNode(token, predicate));
                         continue;
                     }
-                    _cursor.Reset(mark);
                 }
                 break;
             }
@@ -286,7 +243,6 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
                     infinitives.Add(infinitive);
                     continue;
                 }
-                _cursor.Reset(mark);
             }
 
             if (TokenCursor.HasKind(token, WordKind.Preposition) && !TokenCursor.HasKind(token, WordKind.Determiner))
@@ -296,13 +252,12 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
                     modifiers.Add(phrase);
                     continue;
                 }
-                _cursor.Reset(mark);
                 // Relative and question clauses may strand a preposition ("the topic they asked about").
                 if (depth > 0 && (_cursor.PeekNext() is not { } after || TokenCursor.IsClosingPunctuation(after) ||
                                   TokenCursor.IsPause(after)))
                 {
                     _cursor.Consume();
-                    adjuncts.Add(new AdverbialNode(_cursor.LocationFrom(mark.Position), _cursor.TokensFrom(mark.Position), null));
+                    adjuncts.Add(new AdverbialNode(_cursor.LocationFrom(tokenStart), _cursor.TokensFrom(tokenStart), null));
                     continue;
                 }
             }
@@ -315,7 +270,6 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
                         complements.Add(phrase);
                     continue;
                 }
-                _cursor.Reset(mark);
             }
 
             if (!TokenCursor.HasKind(token, WordKind.Preposition) &&
@@ -350,6 +304,15 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
         _cursor.Current is { } token &&
         (TokenCursor.HasKind(token, WordKind.Verb) ||
          (IsPureAdverb(token) && _cursor.PeekNext() is { } next && TokenCursor.HasKind(next, WordKind.Verb)));
+
+    private bool CanStartSubordinate()
+    {
+        if (_cursor.Current is not { } marker) return false;
+        if (RelativePronouns.Contains(marker.Text) && _cursor.PeekNext() is { } verb && TokenCursor.HasKind(verb, WordKind.Verb))
+            return true;
+        return PreviewNounPhrase(1, stopAtVerb: true, out var afterSubject) &&
+            LookAhead(afterSubject) is { } predicate && TokenCursor.HasKind(predicate, WordKind.Verb);
+    }
 
     private SubordinateClauseNode? TryParseSubordinate(int depth)
     {
@@ -395,24 +358,15 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
         var verb = ParseVerbPhrase();
 
         NounPhraseNode? obj = null;
-        var objectMark = _cursor.Mark();
         if (_cursor.Current is { } token && TokenCursor.IsNominal(token) && !TokenCursor.IsNominalBoundary(token))
-        {
             obj = ParseNounPhrase(stopAtVerb: false);
-            if (obj is null)
-                _cursor.Reset(objectMark);
-        }
 
         var modifiers = new List<PrepositionalPhraseNode>();
         while (_cursor.Current is { } preposition && TokenCursor.HasKind(preposition, WordKind.Preposition) &&
                !TokenCursor.HasKind(preposition, WordKind.Determiner))
         {
-            var mark = _cursor.Mark();
             if (ParsePrepositionalPhrase(stopAtVerb: false) is not { } phrase)
-            {
-                _cursor.Reset(mark);
                 break;
-            }
             modifiers.Add(phrase);
         }
         return new InfinitiveNode(_cursor.LocationFrom(start), marker, verb, obj) { Modifiers = modifiers };
@@ -425,7 +379,6 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
         var leadIns = new List<AdverbialNode>();
         while (_cursor.Current is { } token && _steps++ <= MaxSteps)
         {
-            var mark = _cursor.Mark();
             var start = _cursor.Position;
             AdverbialNode? leadIn = null;
             var commaRequired = true;
@@ -433,14 +386,16 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
                 (TokenCursor.HasKind(token, WordKind.Conjunction) && !IsSubordinator(token) &&
                  token.Text.ToLowerInvariant() is "and" or "but" or "or" or "so" or "yet"))
             {
-                _cursor.Consume();
-                leadIn = new AdverbialNode(_cursor.LocationFrom(start), _cursor.TokensFrom(start), null);
                 commaRequired = IsDiscourseMarker(token) && !IsPureAdverb(token) &&
                                 !token.Text.ToLowerInvariant().Equals("oh") &&
                                 token.Text.ToLowerInvariant() is not ("well" or "um" or "uh" or "okay" or "ok" or "hey");
+                if (commaRequired && !(_cursor.PeekNext() is { } followingComma && TokenCursor.IsComma(followingComma))) break;
+                _cursor.Consume();
+                leadIn = new AdverbialNode(_cursor.LocationFrom(start), _cursor.TokensFrom(start), null);
             }
             else if (IsSubordinator(token))
             {
+                if (!CanStartSubordinate() || !HasCommaAhead()) break;
                 if (TryParseSubordinate(depth) is { } subordinate)
                     leadIn = new AdverbialNode(subordinate.Location, _cursor.TokensFrom(start), null)
                     {
@@ -449,6 +404,8 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
             }
             else if (TokenCursor.IsNominalBoundary(token) && !TokenCursor.HasKind(token, WordKind.Conjunction))
             {
+                if (!PreviewNounPhrase(1, stopAtVerb: false, out var after) ||
+                    !(LookAhead(after) is { } phraseComma && TokenCursor.IsComma(phraseComma))) break;
                 var phrase = ParsePrepositionalPhrase(stopAtVerb: false);
                 if (phrase is not null)
                     leadIn = new AdverbialNode(phrase.Location, _cursor.TokensFrom(start), phrase);
@@ -457,13 +414,20 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
             if (leadIn is not null && _cursor.Current is { } comma && TokenCursor.IsComma(comma))
                 _cursor.Consume();
             else if (leadIn is null || commaRequired)
-            {
-                _cursor.Reset(mark);
                 break;
-            }
             leadIns.Add(leadIn);
         }
         return leadIns;
+    }
+
+    private bool HasCommaAhead()
+    {
+        for (var offset = 1; offset <= MaxSteps && LookAhead(offset) is { } token; offset++)
+        {
+            if (TokenCursor.IsComma(token)) return true;
+            if (TokenCursor.IsClosingPunctuation(token)) return false;
+        }
+        return false;
     }
 
     private NounPhraseNode? ParseSubject()
@@ -482,33 +446,59 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
     private NounPhraseNode? ParseNounPhrase(bool stopAtVerb)
     {
         var start = _cursor.Position;
-        if (!ConsumeNounPhrase(stopAtVerb))
+        if (!PreviewNounPhrase(0, stopAtVerb, out _))
             return null;
+        ConsumeNounPhrase(stopAtVerb);
 
         // Lists and coordinated nouns ("discrimination and biases", "money, violence, and simplicity") stay in one phrase,
         // unless the extension is followed by a verb that more likely starts the next clause.
         while (_cursor.Current is { } separator && IsListSeparator(separator))
         {
-            var mark = _cursor.Mark();
             var viaComma = TokenCursor.IsComma(separator);
-            _cursor.Consume();
-            var hadConjunction = false;
-            if (viaComma && _cursor.Current is { } conjunction && IsConjunctionWord(conjunction))
-            {
-                _cursor.Consume();
-                hadConjunction = true;
-            }
-            // A bare comma only continues a list that goes on ("a, b, and c"); otherwise it likely ends the phrase.
-            if (!ConsumeNounPhrase(stopAtVerb) ||
-                (!stopAtVerb && _cursor.Current is { } verb && TokenCursor.HasKind(verb, WordKind.Verb)) ||
-                (viaComma && !hadConjunction && !(_cursor.Current is { } next && IsListSeparator(next))))
-            {
-                _cursor.Reset(mark);
+            var hadConjunction = viaComma && _cursor.PeekNext() is { } conjunction && IsConjunctionWord(conjunction);
+            var offset = hadConjunction ? 2 : 1;
+            if (!PreviewNounPhrase(offset, stopAtVerb, out var after) ||
+                (!stopAtVerb && LookAhead(after) is { } verb && TokenCursor.HasKind(verb, WordKind.Verb)) ||
+                (viaComma && !hadConjunction && !(LookAhead(after) is { } next && IsListSeparator(next))))
                 break;
-            }
+            _cursor.Consume();
+            if (hadConjunction) _cursor.Consume();
+            ConsumeNounPhrase(stopAtVerb);
         }
 
         return NounPhraseAnalyzer.Analyze(new NounPhraseNode(_cursor.LocationFrom(start), _cursor.TokensFrom(start)));
+    }
+
+    private Token? LookAhead(int offset) => offset == 0 ? _cursor.Current : _cursor.PeekNext(offset);
+
+    private bool PreviewNounPhrase(int offset, bool stopAtVerb, out int end)
+    {
+        var hasHead = false;
+        var afterNoun = false;
+        while (LookAhead(offset) is { } token)
+        {
+            if (!hasHead && TokenCursor.IsComma(token) && LookAhead(offset + 1) is { } next &&
+                TokenCursor.HasKind(next, WordKind.Adjective))
+            {
+                offset++;
+                continue;
+            }
+            if (TokenCursor.IsPronounContraction(token) ||
+                afterNoun && TokenCursor.HasKind(token, WordKind.Determiner) && !TokenCursor.HasKind(token, WordKind.Adjective) &&
+                    !TokenCursor.HasKind(token, WordKind.Preposition) ||
+                stopAtVerb && hasHead && TokenCursor.HasKind(token, WordKind.Verb) || TokenCursor.IsNominalBoundary(token))
+                break;
+            var modifierAdverb = TokenCursor.HasKind(token, WordKind.Adverb) && LookAhead(offset + 1) is { } adjective &&
+                TokenCursor.HasKind(adjective, WordKind.Adjective);
+            if (!TokenCursor.IsNominal(token) && !modifierAdverb) break;
+            hasHead |= TokenCursor.IsNominalHead(token);
+            afterNoun = (TokenCursor.HasKind(token, WordKind.Noun) || TokenCursor.HasKind(token, WordKind.Pronoun)) &&
+                        !TokenCursor.HasKind(token, WordKind.Determiner) && !TokenCursor.HasKind(token, WordKind.Verb) &&
+                        !TokenCursor.HasKind(token, WordKind.Adverb);
+            offset++;
+        }
+        end = offset;
+        return hasHead;
     }
 
     private bool ConsumeNounPhrase(bool stopAtVerb)
@@ -612,6 +602,7 @@ internal sealed class SentenceParser(IReadOnlyList<Token> tokens)
     private PrepositionalPhraseNode? ParsePrepositionalPhrase(bool stopAtVerb)
     {
         var start = _cursor.Position;
+        if (!PreviewNounPhrase(1, stopAtVerb, out _)) return null;
         var preposition = _cursor.Consume();
         var obj = ParseNounPhrase(stopAtVerb);
         return obj is null ? null : new PrepositionalPhraseNode(_cursor.LocationFrom(start), preposition, obj);

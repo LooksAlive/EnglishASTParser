@@ -7,6 +7,7 @@ public sealed record MarkdownTokenizationResult(
 {
     public IReadOnlyList<MarkdownBlockSpan> Blocks { get; init; } = [];
     public IReadOnlyList<MarkdownInlineSpan> Inlines { get; init; } = [];
+    public IReadOnlyList<MathUnmappedNode> UnmappedMath { get; init; } = [];
 }
 
 public enum MarkdownBlockKind { Heading, Code, Math, Table, Image, Quote, List, ThematicBreak, FrontMatter, Html, Other }
@@ -15,8 +16,11 @@ public sealed record MarkdownBlockSpan(Location Location, MarkdownBlockKind Kind
     string? Title = null, string? Detail = null)
 {
     public TableBlockNode? Table { get; init; }
+    public TableUnmappedNode? UnmappedTable { get; init; }
     public IReadOnlyList<TableBlockNode> Tables { get; init; } = [];
+    public IReadOnlyList<TableUnmappedNode> UnmappedTables { get; init; } = [];
     public MathExpressionNode? Math { get; init; }
+    public FigureNode? Figure { get; init; }
 }
 public enum MarkdownInlineKind { Link, Image, Citation, Code, Math }
 public sealed record MarkdownInlineSpan(Location Location, MarkdownInlineKind Kind, string? Label = null, string? Destination = null)
@@ -36,6 +40,7 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
         var blocks = new List<MarkdownBlockSpan>();
         var inlines = new List<MarkdownInlineSpan>();
         var mappingDiagnostics = new List<ConversionDiagnostic>();
+        var unmappedMath = new List<MathUnmappedNode>();
 
         Location? GetLocation(MarkdownSourceSpan? span, bool frontMatter = false)
         {
@@ -64,6 +69,20 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
             opaque.Add(location);
         }
 
+        MathExpressionNode? TryMapMath(string source, Location location, string? structureSource = null)
+        {
+            try
+            {
+                return MathMapper.Map(source, location, structureSource);
+            }
+            catch (Exception exception) when (exception is FormatException or InvalidDataException or ArgumentException or NotSupportedException or OverflowException)
+            {
+                mappingDiagnostics.Add(new ConversionDiagnostic("markdown-ast", "math-mapping-failed", "Warning",
+                    exception.Message, location.ToString(), "Structure"));
+                return null;
+            }
+        }
+
         MathExpressionNode? MapMath(MarkdownSourceSpan? contentSpan, Location outer, bool display)
         {
             var content = GetLocation(contentSpan);
@@ -77,7 +96,8 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
                     return null;
                 content = new Location(outer.Start + opening + delimiter.Length, closing - opening - delimiter.Length);
             }
-            return MathMapper.Map(markdown[content.Value.Start..content.Value.End], content.Value) with
+            var expression = TryMapMath(markdown[content.Value.Start..content.Value.End], content.Value);
+            return expression is null ? null : expression with
             {
                 Notation = display ? MathNotation.DisplayDollar : MathNotation.InlineDollar
             };
@@ -105,7 +125,9 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
                 var contentEnd = terminated ? closingStart : raw.Length;
                 content = new Location(outer.Start + firstBreak + 1, contentEnd - firstBreak - 1);
             }
-            var expression = MathMapper.Map(markdown[content.Value.Start..content.Value.End], content.Value) with
+            var mapped = TryMapMath(markdown[content.Value.Start..content.Value.End], content.Value);
+            if (mapped is null) return null;
+            var expression = mapped with
             {
                 Notation = MathNotation.Fenced,
                 IsTerminated = terminated
@@ -121,6 +143,7 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
         {
             if (block is not MarkdownObject root)
                 continue;
+            var htmlInlines = new List<Location>();
             if (block is not ParagraphBlock && GetLocation(root.SourceSpan, block is FrontMatterBlock) is { } location)
             {
                 var nestedTables = root.Descendants().OfType<TableBlock>()
@@ -128,6 +151,12 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
                 if (nestedTables.Any(table => table.Location is null))
                     mappingDiagnostics.Add(new ConversionDiagnostic("markdown-ast", "missing-table-span", "Warning",
                         "A nested table has no source span and remains in its enclosing block.", location.ToString(), "Structure"));
+                var mappedTable = block is TableBlock table
+                    ? TableMapper.TryMap(table, location, markdown[location.Start..location.End], span => GetLocation(span))
+                    : (null, null);
+                var mappedNested = nestedTables.Where(table => table.Location.HasValue)
+                    .Select(table => TableMapper.TryMap(table.Table, table.Location!.Value,
+                        markdown[table.Location.Value.Start..table.Location.Value.End], span => GetLocation(span))).ToArray();
                 var (kind, level, title, detail) = block switch
                 {
                     HeadingBlock heading => (MarkdownBlockKind.Heading, (int?)heading.Level, heading.Text, (string?)null),
@@ -146,13 +175,14 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
                 };
                 blocks.Add(new MarkdownBlockSpan(location, kind, level, title, detail)
                 {
-                    Table = block is TableBlock table
-                        ? TableMapper.Map(table, location, markdown[location.Start..location.End], span => GetLocation(span))
-                        : null,
-                    Tables = nestedTables
-                        .Where(table => table.Location.HasValue)
-                        .Select(table => TableMapper.Map(table.Table, table.Location!.Value,
-                            markdown[table.Location.Value.Start..table.Location.Value.End], span => GetLocation(span))).ToArray(),
+                    Table = mappedTable.Item1,
+                    UnmappedTable = mappedTable.Item2,
+                    Tables = mappedNested.Where(table => table.Table is not null).Select(table => table.Table!).ToArray(),
+                    UnmappedTables = nestedTables.Where(table => table.Location is null)
+                        .Select(_ => new TableUnmappedNode(location, markdown[location.Start..location.End],
+                            "Nested table source span is unavailable.", true))
+                        .Concat(mappedNested.Where(table => table.Unmapped is not null).Select(table => table.Unmapped!)).ToArray(),
+                            Figure = block is HtmlRawBlock ? HtmlMapper.MapFigure(markdown[location.Start..location.End], location) : null,
                     Math = block switch
                     {
                         MathBlock math => MapMath(math.ContentSourceSpan, location, true),
@@ -165,6 +195,7 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
             {
                 if (GetLocation(node.SourceSpan) is { } inlineLocation)
                 {
+                    if (node is HtmlRawInline) htmlInlines.Add(inlineLocation);
                     var inline = node switch
                     {
                         LinkInline link => new MarkdownInlineSpan(inlineLocation, MarkdownInlineKind.Link, link.Text, link.Url),
@@ -183,12 +214,15 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
                 else if (node is CodeBlock or CodeSpanInline or MathBlock or MathInline or SemanticFencedBlock
                     or HtmlRawBlock or HtmlCommentBlock or HtmlRawInline)
                 {
-                    if (GetLocation(node.SourceSpan) is null && block is not ParagraphBlock and not HeadingBlock &&
-                        GetLocation(root.SourceSpan) is { } enclosing)
+                    if (GetLocation(node.SourceSpan) is null)
                     {
+                        var enclosing = GetLocation(root.SourceSpan) ?? new Location(0, markdown.Length);
                         opaque.Add(enclosing);
                         mappingDiagnostics.Add(new ConversionDiagnostic("markdown-ast", "missing-nested-span", "Warning",
                             "Nested code or math has no source span and remains in its enclosing block.", enclosing.ToString(), "Structure"));
+                        if (node is MathInline or MathBlock)
+                            unmappedMath.Add(new MathUnmappedNode(enclosing, markdown[enclosing.Start..enclosing.End],
+                                "Math source span is unavailable.", true));
                     }
                     else
                         AddSpan(node.SourceSpan, required: true);
@@ -200,6 +234,7 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
                 else if (node is ImageBlock imageBlock)
                     AddSpan(imageBlock.PathSourceSpan, required: false);
             }
+            inlines.AddRange(HtmlMapper.MapInlines(markdown, htmlInlines));
         }
 
         AddCitations(markdown, opaque, inlines);
@@ -212,12 +247,9 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
             {
                 var structureSource = math.Notation == MathNotation.Environment
                     ? markdown[math.Location.Start..math.Location.End] : null;
-                var expression = MathMapper.Map(markdown[math.Content.Start..math.Content.End], math.Content, structureSource) with
-                {
-                    Notation = math.Notation,
-                    Environment = math.Environment
-                };
-                if (!math.IsTerminated)
+                var mapped = TryMapMath(markdown[math.Content.Start..math.Content.End], math.Content, structureSource);
+                var expression = mapped is null ? null : mapped with { Notation = math.Notation, Environment = math.Environment };
+                if (!math.IsTerminated && expression is not null)
                     expression = expression with
                     {
                         IsTerminated = false,
@@ -279,7 +311,8 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
             DocumentReader.ToDiagnostics("markdown-parse", report).Concat(mappingDiagnostics).ToArray())
         {
             Blocks = blocks.ToArray(),
-            Inlines = inlines.OrderBy(inline => inline.Location.Start).Distinct().ToArray()
+            Inlines = inlines.OrderBy(inline => inline.Location.Start).Distinct().ToArray(),
+            UnmappedMath = unmappedMath.DistinctBy(node => node.Location).ToArray()
         };
     }
 
