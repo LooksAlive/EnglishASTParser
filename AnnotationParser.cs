@@ -53,10 +53,12 @@ internal static class AnnotationParser
         {
             var token = tokens[index];
             if (token.Kind is not (TokenKind.Symbol or TokenKind.Punctuation)) continue;
-            if (token.Kind == TokenKind.Symbol || token.Text is "&" or "+" or "=" or "%" or "*" or "/" or "@" or "#" or "|" or "^" or "~" or "\\" or ":" or ";" or "-")
+            var dash = token.Text is "\u2013" or "\u2014" ||
+                token.Text.Length > 0 && token.Text.All(character => character == '-');
+            if (token.Kind == TokenKind.Symbol || dash || token.Text is "&" or "+" or "=" or "%" or "*" or "/" or "@" or "#" or "|" or "^" or "~" or "\\" or ":" or ";")
                 annotations.Add(new SymbolNode(token.Location, token.Text));
-            if (token.Text is not ("&" or "-" or ":" or "=")) continue;
-            if (token.Text is "-" or "=" && (!HasHorizontalSpace(tokens, index - 1) || !HasHorizontalSpace(tokens, index + 1))) continue;
+            if (!dash && token.Text is not ("&" or ":" or "=")) continue;
+            if ((dash || token.Text == "=") && (!HasHorizontalSpace(tokens, index - 1) || !HasHorizontalSpace(tokens, index + 1))) continue;
             if (token.Text == ":" && !HasHorizontalSpace(tokens, index + 1)) continue;
             var left = Operand(tokens, text, offset, index - 1, -1);
             var right = Operand(tokens, text, offset, index + 1, 1);
@@ -66,6 +68,7 @@ internal static class AnnotationParser
         }
         annotations.AddRange(ListCandidates(tokens, text, offset, ",", 3));
         annotations.AddRange(ListCandidates(tokens, text, offset, ";", 2));
+        annotations.AddRange(ListCandidates(tokens, text, offset, "/", 2));
         return annotations.OrderBy(annotation => annotation.Location.Start).ThenByDescending(annotation => annotation.Location.Length).ToArray();
     }
 
@@ -138,7 +141,8 @@ internal static class AnnotationParser
                 var numericComma = token.Text == "," && index > 0 && index + 1 < tokens.Count &&
                     tokens[index - 1].Kind == TokenKind.Number && tokens[index + 1].Kind == TokenKind.Number &&
                     tokens[index - 1].Location.End == token.Location.Start && token.Location.End == tokens[index + 1].Location.Start;
-                if (token.Text == separator && !numericComma)
+                if (token.Text == separator && !numericComma &&
+                    (separator != "/" || HasHorizontalSpace(tokens, index - 1) && HasHorizontalSpace(tokens, index + 1)))
                 {
                     if (Part() is { } part) items.Add(part); else Finish();
                     current.Clear();

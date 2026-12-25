@@ -53,6 +53,9 @@ public static class DocumentTraversal
             case PrepositionalModifierNode modifier:
                 foreach (var child in Entities(modifier.Object)) yield return child;
                 break;
+            case PrepositionalFragmentNode prepositionalFragment:
+                foreach (var child in Entities(prepositionalFragment.Phrase)) yield return child;
+                break;
             case InfinitiveExpressionNode infinitive:
                 if (infinitive.Object is not null)
                     foreach (var child in Entities(infinitive.Object)) yield return child;

@@ -85,6 +85,10 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 json["left"] = ConvertNode(relation.Left);
                 json["right"] = ConvertNode(relation.Right);
                 break;
+            case PrepositionalFragmentNode prepositionalFragment:
+                json["type"] = "PrepositionalFragment";
+                json["phrase"] = ConvertNode(prepositionalFragment.Phrase);
+                break;
             case SeparatedListCandidateNode list:
                 json["type"] = "SeparatedListCandidate";
                 json["text"] = list.Text;

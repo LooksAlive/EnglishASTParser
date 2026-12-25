@@ -275,7 +275,10 @@ suggestions, not confirmed identities. JSON uses mention IDs to avoid cycles. Ac
 expressions preserve their verb tokens and inferred tense, aspect, negation, modality and voice.
 Subordinate and coordinated actions are nested; a coordination that shares its subject marks that
 fact rather than fabricating a second occurrence. Fragments have a `FragmentExpressionNode`.
-Recognized standalone interjections such as `Oh?` and `Oh yeah.` have an
+Standalone prepositional fragments such as `From seed?` have a `PrepositionalFragmentNode`;
+their objects are included in the entity index. An unfinished trailing dash remains an
+unparsed range and keeps the sentence partial.
+Recognized standalone interjections such as `Oh?`, `Oh my.` and `Oh yeah.` have an
 `InterjectionExpressionNode` and do not invent an entity or action.
 Comma-bounded relative clauses between a subject and its verb are retained in `SubjectClauses`;
 the relative marker is not resolved to an antecedent.
@@ -380,6 +383,7 @@ can overlap, for example in contractions or nested modifiers; use document token
 `DocumentNode.Annotations` contains source-backed `GroupNode` values for balanced `()`, `[]`, `{}`
 and `<>`, `SymbolNode` values, and unclassified `RelationCandidateNode` and
 `SeparatedListCandidateNode` values. These are structural candidates, not confirmed meanings;
+spaced dashes can indicate tentative relations, and spaced slashes can indicate tentative lists.
 quoted list items respect escaped quotes, and mismatched groups do not form list candidates across
 the malformed text. Unmatched delimiters remain in the original tokens. Annotations are scoped to source regions and
 their JSON locations are always included. Opaque code and destinations are not interpreted.
@@ -387,7 +391,8 @@ their JSON locations are always included. Opaque code and destinations are not i
 Entity phrases can include unknown words, including multiword capitalized names. A lowercase unknown
 can also be proposed as a noun head after a determiner, in an object position, or before a recognized
 subject verb, including short multiword unknown subject phrases.
-Such phrases have `IsInferred` set and keep their sentence `Partial`; they are not confirmed nouns or
+Such phrases have `IsInferred` set and keep their sentence `Partial`, even if no unparsed range remains;
+they are not confirmed nouns or
 identified entities. `ContainsUnknownWords` flags unknown words in any entity phrase, including
 capitalized names, whose existing grammar status is unchanged. Unknown-word diagnostics and original
 tokens remain available. A short standalone unknown phrase can be proposed as an inferred, partial

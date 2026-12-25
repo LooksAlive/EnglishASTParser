@@ -198,5 +198,6 @@ public sealed record InterjectionExpressionNode(Location Location, IReadOnlyList
 }
 public sealed record FragmentExpressionNode(Location Location, EntityExpressionNode Head,
     IReadOnlyList<PrepositionalModifierNode> Modifiers, IReadOnlyList<EntityExpressionNode> Appositions) : AstNode(Location);
+public sealed record PrepositionalFragmentNode(Location Location, PrepositionalModifierNode Phrase) : AstNode(Location);
 
 public sealed record ParseDiagnostic(string Code, string Message, string Text, Location Location);

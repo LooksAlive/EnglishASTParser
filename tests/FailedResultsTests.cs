@@ -11,6 +11,171 @@ public sealed class FailedResultsTests
             Path.Combine(AppContext.BaseDirectory, "english-wordnet-2025", "oewn2025")))));
 
     [Theory]
+    [InlineData("Oh my.", "Oh my")]
+    [InlineData("Oh my God!", "Oh my God")]
+    [InlineData("Oh my goodness!", "Oh my goodness")]
+    [InlineData("Good morning.", "Good morning")]
+    [InlineData("Yes, good morning.", "Yes, good morning")]
+    [InlineData("Well, excuse me.", "Well, excuse me")]
+    [InlineData("Well.", "Well")]
+    public void ShortExpressionsAreInterjections(string text, string expected)
+    {
+        var tokens = Tokenizer.Value.Tokenize(text);
+        foreach (var document in new[]
+        {
+            new Parser().Parse(tokens),
+            new Parser().Parse(new GrammarParser().Parse(tokens)),
+            new Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text))
+        })
+        {
+            var sentence = Assert.Single(document.Sentences);
+            Assert.True(sentence.Understood);
+            var interjection = Assert.IsType<InterjectionExpressionNode>(Assert.Single(sentence.Nodes));
+            Assert.Equal(expected, interjection.Text);
+            Assert.Equal(expected, text.Substring(interjection.Location.Start, interjection.Location.Length));
+        }
+    }
+
+    [Theory]
+    [InlineData("Of it.", "Of", "it")]
+    [InlineData("From seed?", "From", "seed")]
+    [InlineData("In his thinking.", "In", "his thinking")]
+    [InlineData("By Arash Javanbakht", "By", "Arash Javanbakht")]
+    public void StandalonePrepositionalFragmentsKeepTheirEntity(string text, string preposition, string obj)
+    {
+        var tokens = Tokenizer.Value.Tokenize(text);
+        foreach (var document in new[]
+        {
+            new Parser().Parse(tokens),
+            new Parser().Parse(new GrammarParser().Parse(tokens)),
+            new Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text))
+        })
+        {
+            var sentence = Assert.Single(document.Sentences);
+            var fragment = Assert.IsType<PrepositionalFragmentNode>(Assert.Single(sentence.Nodes));
+            Assert.Equal(preposition, fragment.Phrase.Preposition.Text);
+            Assert.Equal(obj, fragment.Phrase.Object.Text);
+            Assert.Contains(document.Entities, entity => ReferenceEquals(entity, fragment.Phrase.Object));
+            Assert.Equal(text.TrimEnd('.', '?'), text.Substring(fragment.Location.Start, fragment.Location.Length));
+            using var json = JsonDocument.Parse(AstJson.Serialize(document, new AstJsonOptions(IncludeLocations: true)));
+            Assert.Equal("PrepositionalFragment", json.RootElement.GetProperty("contents")[0]
+                .GetProperty("sentences")[0].GetProperty("nodes")[0].GetProperty("type").GetString());
+        }
+    }
+
+    [Fact]
+    public void UnknownPrepositionalObjectIsExposedAsAnInferredEntity()
+    {
+        const string text = "From flarnix.";
+        var document = new Parser().Parse(Tokenizer.Value.Tokenize(text));
+        var sentence = Assert.Single(document.Sentences);
+        var phrase = Assert.IsType<PrepositionalFragmentNode>(Assert.Single(sentence.Nodes)).Phrase;
+        Assert.True(phrase.Object.IsInferred);
+        Assert.Equal("flarnix", phrase.Object.Text);
+        Assert.Contains(document.Entities, entity => ReferenceEquals(entity, phrase.Object));
+        Assert.Equal(SentenceParseStatus.Partial, sentence.Status);
+        Assert.DoesNotContain(sentence.Nodes, node => node is UnparsedTextNode);
+    }
+
+    [Theory]
+    [InlineData("On the last night \u2014", "\u2014")]
+    [InlineData("From seed --", "--")]
+    [InlineData("From seed ---", "---")]
+    [InlineData("From seed -", "-")]
+    public void TrailingDashPreservesAnIncompleteFragment(string text, string dash)
+    {
+        var tokens = Tokenizer.Value.Tokenize(text);
+        foreach (var document in new[]
+        {
+            new Parser().Parse(tokens),
+            new Parser().Parse(new GrammarParser().Parse(tokens)),
+            new Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text))
+        })
+        {
+            var sentence = Assert.Single(document.Sentences);
+            Assert.Equal(SentenceParseStatus.Partial, sentence.Status);
+            Assert.Single(sentence.Nodes.OfType<PrepositionalFragmentNode>());
+            var unparsed = Assert.Single(sentence.Nodes.OfType<UnparsedTextNode>());
+            Assert.Contains(dash, text.Substring(unparsed.Location.Start, unparsed.Location.Length));
+        }
+    }
+
+    [Theory]
+    [InlineData("The Ethnologue language codes are provided for language varieties that have them.", "The Ethnologue language codes", "are provided")]
+    [InlineData("Language names are written.", "Language names", "are written")]
+    [InlineData("The book covers are blue.", "The book covers", "are")]
+    public void AmbiguousNounBeforeAuxiliaryRemainsInTheSubject(string text, string subject, string verb)
+    {
+        var document = new Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var sentence = Assert.Single(document.Sentences);
+        var action = Assert.IsType<ActionStatementNode>(Assert.Single(sentence.Nodes));
+        Assert.Equal(subject, action.Subject?.Text);
+        Assert.Equal(verb, action.Action.Text);
+        Assert.DoesNotContain(sentence.Nodes, node => node is UnparsedTextNode);
+    }
+
+    [Fact]
+    public void AVerbWithoutFollowingAuxiliaryStillStartsThePredicate()
+    {
+        var sentence = Assert.Single(new Parser().Parse(Tokenizer.Value.Tokenize("The bird flies away.")).Sentences);
+        var action = Assert.IsType<ActionStatementNode>(Assert.Single(sentence.Nodes));
+        Assert.Equal("The bird", action.Subject?.Text);
+        Assert.Equal("flies", action.Action.Text);
+    }
+
+    [Theory]
+    [InlineData("Yeah, you guys could be partners.")]
+    [InlineData("We even had inquiries from the Wisconsin State College, D. F. Costello, Prof.")]
+    [InlineData("A sensitive Environment Canada document was found wet on an Ottawa street by someone who gave it to the CBC today.")]
+    [InlineData("Public health staff will remain in touch with individuals to monitor the situation and give ongoing advice.")]
+    public void AmbiguousPredicatesAreNotPromotedToCompleteParses(string text)
+    {
+        var sentence = Assert.Single(new Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text)).Sentences);
+        Assert.False(sentence.Understood);
+        Assert.Contains(sentence.Nodes, node => node is UnparsedTextNode);
+    }
+
+    [Fact]
+    public void CorpusUnknownDescriptorRemainsAnIndexedPossibleEntity()
+    {
+        const string text = "neuroscientists have examined the neurobiological underpinnings of discrimination [7 \u2013 9];";
+        var document = new Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var sentence = Assert.Single(document.Sentences);
+        var entity = Assert.Single(document.Entities, item => item.Text == "the neurobiological underpinnings");
+        Assert.True(entity.ContainsUnknownWords);
+        Assert.True(entity.IsInferred);
+        Assert.Equal(SentenceParseStatus.Partial, sentence.Status);
+        Assert.DoesNotContain(sentence.Nodes, node => node is UnparsedTextNode);
+    }
+
+    [Fact]
+    public void PrepositionalCandidatesInUnparsedTextAreNotConfirmedEntities()
+    {
+        const string text = "@ From flarnix; birds fly.";
+        var document = new Parser().Parse(Tokenizer.Value.Tokenize(text));
+        var sentence = Assert.Single(document.Sentences);
+        Assert.False(sentence.Understood);
+        var unparsed = Assert.Single(sentence.Nodes.OfType<UnparsedTextNode>());
+        var fragment = Assert.Single(unparsed.Candidates.SelectMany(candidate => candidate.Nodes).OfType<PrepositionalFragmentNode>());
+        Assert.True(fragment.Phrase.Object.IsInferred);
+        Assert.Equal("flarnix", fragment.Phrase.Object.Text);
+        Assert.DoesNotContain(document.Entities, entity => entity.Text == "flarnix");
+        Assert.Contains(sentence.Nodes.OfType<ActionStatementNode>(), action => action.Subject?.Text == "birds");
+    }
+
+    [Theory]
+    [InlineData("From.")]
+    [InlineData("Of @.")]
+    [InlineData("Oh my house.")]
+    [InlineData("Oh my @.")]
+    [InlineData("Well \u2013")]
+    public void IncompleteExpressionsDoNotBecomeCompletedInterjectionsOrPrepositionalFragments(string text)
+    {
+        var sentence = Assert.Single(new Parser().Parse(Tokenizer.Value.Tokenize(text)).Sentences);
+        Assert.DoesNotContain(sentence.Nodes, node => node is PrepositionalFragmentNode or InterjectionExpressionNode);
+    }
+
+    [Theory]
     [InlineData("Order out of chaos.", "Order", "chaos")]
     [InlineData("A path out of darkness.", "A path", "darkness")]
     public void CompoundPrepositionPreservesBothWords(string text, string head, string obj)

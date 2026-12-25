@@ -13,6 +13,7 @@ public sealed record GrammarSentence(Location Location, IReadOnlyList<Token> Tok
     public FragmentNode? Fragment { get; init; }
     public InfinitiveNode? Infinitive { get; init; }
     public InterjectionNode? Interjection { get; init; }
+    public PrepositionalPhraseNode? PrepositionalFragment { get; init; }
     public ClauseNode? PartialClause { get; init; }
     public IReadOnlyList<CoordinatedClauseNode> PartialCoordinations { get; init; } = [];
     public Location? UnparsedLocation { get; init; }

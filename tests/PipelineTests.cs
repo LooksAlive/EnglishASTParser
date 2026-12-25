@@ -181,6 +181,43 @@ public sealed class PipelineTests
         Assert.Contains("RelationCandidate", AstJson.Serialize(document));
     }
 
+    [Theory]
+    [InlineData("Alice -- Bob", "--")]
+    [InlineData("Alice --- Bob", "---")]
+    [InlineData("Alice \u2013 Bob", "\u2013")]
+    [InlineData("Alice \u2014 Bob", "\u2014")]
+    public void SeparatedDashesAreTentativeSourceBackedRelations(string text, string separator)
+    {
+        var document = ParseDocument(text);
+        var relation = Assert.Single(document.Annotations.OfType<RelationCandidateNode>());
+        Assert.Equal("Alice", relation.Left.Text);
+        Assert.Equal("Bob", relation.Right.Text);
+        Assert.Equal(separator, relation.Separator);
+        Assert.Equal(text, document.Text.Substring(relation.Location.Start, relation.Location.Length));
+        Assert.Contains(document.Annotations.OfType<SymbolNode>(), symbol => symbol.Text == separator);
+    }
+
+    [Theory]
+    [InlineData("mixed-race")]
+    [InlineData("Alice---Bob")]
+    [InlineData("1--2")]
+    [InlineData("---")]
+    public void UnspacedDashesDoNotCreateRelations(string text)
+    {
+        Assert.Empty(ParseDocument(text).Annotations.OfType<RelationCandidateNode>());
+    }
+
+    [Fact]
+    public void SlashSeparatedItemsAreOnlyTentative()
+    {
+        const string text = "race / ancestry / skin color;";
+        var document = ParseDocument(text);
+        var list = Assert.Single(document.Annotations.OfType<SeparatedListCandidateNode>(), candidate => candidate.Separator == "/");
+        Assert.Equal(new[] { "race", "ancestry", "skin color" }, list.Items.Select(item => item.Text));
+        Assert.Equal("race / ancestry / skin color", text.Substring(list.Location.Start, list.Location.Length));
+        Assert.Empty(ParseDocument("and/or").Annotations.OfType<SeparatedListCandidateNode>());
+    }
+
     [Fact]
     public void DocumentPreservesAdditionalUnicodeSymbols()
     {

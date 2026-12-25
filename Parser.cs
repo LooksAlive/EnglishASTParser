@@ -336,7 +336,7 @@ public sealed class Parser
     }
 
     private static SentenceNode BuildSentence(GrammarSentence sentence) => BuildSentence(sentence.Location, sentence.Tokens,
-        sentence.Clause, sentence.Coordinations, sentence.Fragment, sentence.Infinitive, sentence.Interjection, sentence.PartialClause,
+        sentence.Clause, sentence.Coordinations, sentence.Fragment, sentence.Infinitive, sentence.Interjection, sentence.PrepositionalFragment, sentence.PartialClause,
         sentence.PartialCoordinations, sentence.UnparsedLocation, sentence.Recoveries);
 
     private static SentenceNode BuildSentence(SentenceAnalysis analysis)
@@ -345,13 +345,14 @@ public sealed class Parser
         return BuildSentence(analysis.Region.Location, analysis.Region.Tokens,
             analysis.Complete ? parsed?.Clause : null, analysis.Complete ? parsed!.Coordinations : [],
             analysis.Complete ? parsed?.Fragment : null, parsed?.Infinitive, analysis.Complete ? parsed?.Interjection : null,
+            parsed?.PrepositionalFragment,
             analysis.Complete ? null : parsed?.Clause, analysis.Complete ? [] : parsed?.Coordinations ?? [],
             analysis.UnparsedLocation, analysis.Recoveries);
     }
 
     private static SentenceNode BuildSentence(Location location, IReadOnlyList<Token> tokens, ClauseNode? clause,
         IReadOnlyList<CoordinatedClauseNode> coordinations, FragmentNode? fragment, InfinitiveNode? infinitive,
-        InterjectionNode? interjection, ClauseNode? partialClause, IReadOnlyList<CoordinatedClauseNode> partialCoordinations,
+        InterjectionNode? interjection, PrepositionalPhraseNode? prepositionalFragment, ClauseNode? partialClause, IReadOnlyList<CoordinatedClauseNode> partialCoordinations,
         Location? unparsedLocation, IReadOnlyList<GrammarRecovery> recoveries)
     {
         var nodes = new List<AstNode>();
@@ -367,10 +368,15 @@ public sealed class Parser
             nodes.Add(BuildInfinitive(infinitive));
         else if (interjection is not null)
             nodes.Add(new InterjectionExpressionNode(interjection.Location, interjection.Tokens));
+        else if (prepositionalFragment is not null)
+            nodes.Add(new PrepositionalFragmentNode(prepositionalFragment.Location, BuildModifier(prepositionalFragment)));
         var hasStructure = nodes.Count > 0;
-        var understood = hasStructure && infinitive is null && !nodes.SelectMany(DocumentTraversal.Entities).Any(entity => entity.IsInferred);
+        var understood = hasStructure && infinitive is null && unparsedLocation is null &&
+            !nodes.SelectMany(DocumentTraversal.Entities).Any(entity => entity.IsInferred);
         if (infinitive is not null && unparsedLocation is { } infinitiveRemainder)
             nodes.Add(BuildUnparsed(infinitiveRemainder, tokens));
+        if (prepositionalFragment is not null && unparsedLocation is { } prepositionalRemainder)
+            nodes.Add(BuildUnparsed(prepositionalRemainder, tokens));
         if (!hasStructure && partialClause is { } partial && unparsedLocation is { } remainder)
         {
             nodes.Add(BuildStatement(partial));
@@ -391,6 +397,8 @@ public sealed class Parser
                 if (parsed.Infinitive is { } recoveredInfinitive) nodes.Add(BuildInfinitive(recoveredInfinitive));
                 if (parsed.Interjection is { } recoveredInterjection)
                     nodes.Add(new InterjectionExpressionNode(recoveredInterjection.Location, recoveredInterjection.Tokens));
+                if (parsed.PrepositionalFragment is { } recoveredPhrase)
+                    nodes.Add(new PrepositionalFragmentNode(recoveredPhrase.Location, BuildModifier(recoveredPhrase)));
             }
             if (recovery.UnparsedLocation is { } unparsed) nodes.Add(BuildUnparsed(unparsed, tokens));
         }
@@ -451,6 +459,8 @@ public sealed class Parser
                 if (parsed.Infinitive is { } infinitive) nodes.Add(BuildInfinitive(infinitive));
                 if (parsed.Interjection is { } interjection)
                     nodes.Add(new InterjectionExpressionNode(interjection.Location, interjection.Tokens));
+                if (parsed.PrepositionalFragment is { } phrase)
+                    nodes.Add(new PrepositionalFragmentNode(phrase.Location, BuildModifier(phrase)));
                 if (nodes.Count > 0)
                     candidates.Add(new UnparsedCandidateNode(
                         new Location(nodes[0].Location.Start, nodes[^1].Location.End - nodes[0].Location.Start), nodes.ToArray()));

@@ -6,6 +6,7 @@ public sealed record SentenceParse(
 {
     public InfinitiveNode? Infinitive { get; init; }
     public InterjectionNode? Interjection { get; init; }
+    public PrepositionalPhraseNode? PrepositionalFragment { get; init; }
 }
 
 public sealed class SentenceParser(IReadOnlyList<Token> tokens)
@@ -42,14 +43,68 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
             var remainder = AtEnd() ? (Location?)null : new Location(infinitive.Location.End, tokens[^1].Location.End - infinitive.Location.End);
             return new SentenceParse(null, [], UnparsedLocation: remainder) { Infinitive = infinitive };
         }
+        var checkpoint = _cursor.Save();
         var parsed = ParseClauseSentence();
-        return parsed ?? (_fragment is null ? null : new SentenceParse(null, [], _fragment));
+        if (parsed is not null) return parsed;
+        if (_tooDeep) return null;
+        if (_fragment is not null) return new SentenceParse(null, [], _fragment);
+        _cursor.Restore(checkpoint);
+        if (ParsePrepositionalFragment() is { } phrase)
+            return new SentenceParse(null, [], UnparsedLocation: HasTrailingDash()
+                ? new Location(phrase.Location.End, tokens[^1].Location.End - phrase.Location.End) : null)
+            {
+                PrepositionalFragment = phrase
+            };
+        return null;
+    }
+
+    private PrepositionalPhraseNode? ParsePrepositionalFragment()
+    {
+        if (_cursor.Current is not { } preposition || !TokenCursor.HasKind(preposition, WordKind.Preposition) ||
+            TokenCursor.HasKind(preposition, WordKind.Determiner))
+            return null;
+        var checkpoint = _cursor.Save();
+        if (ParsePrepositionalPhrase(stopAtVerb: true) is { } phrase && AtEndOfPrepositionalFragment())
+            return phrase;
+        _cursor.Restore(checkpoint);
+        if (ParsePrepositionalPhrase(stopAtVerb: false) is not { } gerundPhrase || !AtEndOfPrepositionalFragment())
+            return null;
+        var words = gerundPhrase.Object.Tokens.Where(token => token.Kind is TokenKind.Word or TokenKind.UnknownWord).ToArray();
+        return words.Length == 2 && TokenCursor.HasKind(words[0], WordKind.Determiner) &&
+            words[1].Text.EndsWith("ing", StringComparison.OrdinalIgnoreCase) && TokenCursor.HasKind(words[1], WordKind.Noun)
+            ? gerundPhrase : null;
     }
 
     private InterjectionNode? ParseInterjection()
     {
         var checkpoint = _cursor.Save();
         var start = _cursor.Position;
+        if (_cursor.Current is { } prefix && prefix.Text.ToLowerInvariant() is "yes" or "well" &&
+            _cursor.PeekNext() is { } prefixComma && TokenCursor.IsComma(prefixComma) &&
+            _cursor.PeekNext(2) is { } afterPrefix && afterPrefix.Text.ToLowerInvariant() is "good" or "excuse")
+        {
+            _cursor.Consume();
+            _cursor.Consume();
+        }
+        if (_cursor.Current is { } first &&
+            (first.Text.Equals("oh", StringComparison.OrdinalIgnoreCase) &&
+             _cursor.PeekNext() is { } my && my.Text.Equals("my", StringComparison.OrdinalIgnoreCase) ||
+             first.Text.Equals("good", StringComparison.OrdinalIgnoreCase) &&
+             _cursor.PeekNext() is { } greeting && greeting.Text.ToLowerInvariant() is "morning" or "afternoon" or "evening" ||
+             first.Text.Equals("excuse", StringComparison.OrdinalIgnoreCase) &&
+             _cursor.PeekNext() is { } me && me.Text.Equals("me", StringComparison.OrdinalIgnoreCase)))
+        {
+            _cursor.Consume();
+            _cursor.Consume();
+            if (first.Text.Equals("oh", StringComparison.OrdinalIgnoreCase) && _cursor.Current is { } ending &&
+                ending.Text.ToLowerInvariant() is "god" or "gosh" or "goodness")
+                _cursor.Consume();
+            var phrase = new InterjectionNode(_cursor.LocationFrom(start), _cursor.TokensFrom(start));
+            if (AtEnd() && !HasTrailingDash()) return phrase;
+            _cursor.Restore(checkpoint);
+        }
+        else
+            _cursor.Restore(checkpoint);
         var count = 0;
         while (_cursor.Current is { } token && IsInterjection(token) && count < 3)
         {
@@ -62,7 +117,7 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
         if (count > 0)
         {
             var result = new InterjectionNode(_cursor.LocationFrom(start), _cursor.TokensFrom(start));
-            if (AtEnd()) return result;
+            if (AtEnd() && !HasTrailingDash()) return result;
         }
         _cursor.Restore(checkpoint);
         return null;
@@ -71,7 +126,24 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
     private static bool IsInterjection(Token token) =>
         token.Kind is TokenKind.Word or TokenKind.UnknownWord &&
         token.Text.ToLowerInvariant() is "oh" or "yeah" or "uh" or "um" or "hmm" or "ouch" or "wow" or
-            "yes" or "no" or "yep" or "nope" or "hey" or "hello" or "goodbye" or "thanks";
+            "yes" or "no" or "yep" or "nope" or "hey" or "hello" or "goodbye" or "thanks" or "well";
+
+    private bool HasTrailingDash()
+    {
+        var last = tokens.LastOrDefault(token => token.Kind is not (TokenKind.Whitespace or TokenKind.Formatting) &&
+            !TokenCursor.IsClosingPunctuation(token));
+        return last is not null && IsDash(last);
+    }
+
+    private bool AtEndOfPrepositionalFragment()
+    {
+        if (HasTrailingDash() && _cursor.Current is { } token && IsDash(token))
+            _cursor.Consume();
+        return AtEnd();
+    }
+
+    private static bool IsDash(Token token) => token.Text is "\u2013" or "\u2014" ||
+        token.Text.Length > 0 && token.Text.All(character => character == '-');
 
     private SentenceParse? ParseClauseSentence()
     {
@@ -175,7 +247,8 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
                 return ParsePredicate(start, leadIns, new NounPhraseNode(new Location(first.Location.Start, 0), []), depth);
         }
 
-        var subject = ParseSubject(allowUnknownHead: depth == 0 && leadIns.Count == 0 && IsStandaloneUnknownRun());
+        var subject = ParseSubject(allowUnknownHead: depth == 0 && leadIns.Count == 0 && IsStandaloneUnknownRun(),
+            allowNominalBeforeAuxiliary: depth == 0 && _cursor.Current is { } subjectStart && !IsSubordinator(subjectStart));
         if (subject is not null)
         {
             var subjectSubordinates = new List<SubordinateClauseNode>();
@@ -614,10 +687,10 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
         return false;
     }
 
-    private NounPhraseNode? ParseSubject(bool allowUnknownHead = false)
+    private NounPhraseNode? ParseSubject(bool allowUnknownHead = false, bool allowNominalBeforeAuxiliary = false)
     {
         var start = _cursor.Position;
-        var core = ParseNounPhrase(stopAtVerb: true, allowUnknownHead);
+        var core = ParseNounPhrase(stopAtVerb: true, allowUnknownHead, allowNominalBeforeAuxiliary);
         if (core is null)
             return null;
 
@@ -627,12 +700,12 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
             : core with { Location = _cursor.LocationFrom(start), Modifiers = modifiers };
     }
 
-    private NounPhraseNode? ParseNounPhrase(bool stopAtVerb, bool allowUnknownHead = false)
+    private NounPhraseNode? ParseNounPhrase(bool stopAtVerb, bool allowUnknownHead = false, bool allowNominalBeforeAuxiliary = false)
     {
         var start = _cursor.Position;
-        if (!PreviewNounPhrase(0, stopAtVerb, out _, allowUnknownHead))
+        if (!PreviewNounPhrase(0, stopAtVerb, out _, allowUnknownHead, allowNominalBeforeAuxiliary))
             return null;
-        ConsumeNounPhrase(stopAtVerb, allowUnknownHead);
+        ConsumeNounPhrase(stopAtVerb, allowUnknownHead, allowNominalBeforeAuxiliary);
         var sawCommaListItem = false;
 
         // Lists and coordinated nouns ("discrimination and biases", "money, violence, and simplicity") stay in one phrase,
@@ -642,14 +715,14 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
             var viaComma = TokenCursor.IsComma(separator);
             var hadConjunction = viaComma && _cursor.PeekNext() is { } conjunction && IsConjunctionWord(conjunction);
             var offset = hadConjunction ? 2 : 1;
-            if (!PreviewNounPhrase(offset, stopAtVerb, out var after, allowUnknownHead) ||
+            if (!PreviewNounPhrase(offset, stopAtVerb, out var after, allowUnknownHead, allowNominalBeforeAuxiliary) ||
                 (!stopAtVerb && LookAhead(after) is { } verb && TokenCursor.HasKind(verb, WordKind.Verb)) ||
                 (viaComma && !hadConjunction && !(LookAhead(after) is { } next && IsListSeparator(next)) &&
                     !(sawCommaListItem && (LookAhead(after) is null || TokenCursor.IsClosingPunctuation(LookAhead(after)!)))))
                 break;
             _cursor.Consume();
             if (hadConjunction) _cursor.Consume();
-            ConsumeNounPhrase(stopAtVerb, allowUnknownHead);
+            ConsumeNounPhrase(stopAtVerb, allowUnknownHead, allowNominalBeforeAuxiliary);
             if (viaComma && !hadConjunction) sawCommaListItem = true;
         }
 
@@ -658,7 +731,8 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
 
     private Token? LookAhead(int offset) => offset == 0 ? _cursor.Current : _cursor.PeekNext(offset);
 
-    private bool PreviewNounPhrase(int offset, bool stopAtVerb, out int end, bool allowUnknownHead = false)
+    private bool PreviewNounPhrase(int offset, bool stopAtVerb, out int end, bool allowUnknownHead = false,
+        bool allowNominalBeforeAuxiliary = false)
     {
         var hasHead = false;
         var afterNoun = false;
@@ -677,7 +751,9 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
                     TokenCursor.HasKind(relativeVerb, WordKind.Verb) ||
                 afterNoun && TokenCursor.HasKind(token, WordKind.Determiner) && !TokenCursor.HasKind(token, WordKind.Adjective) &&
                     !TokenCursor.HasKind(token, WordKind.Preposition) ||
-                stopAtVerb && hasHead && TokenCursor.HasKind(token, WordKind.Verb) || TokenCursor.IsNominalBoundary(token))
+                stopAtVerb && hasHead && TokenCursor.HasKind(token, WordKind.Verb) &&
+                    !(allowNominalBeforeAuxiliary && IsNominalBeforeAuxiliary(offset)) ||
+                TokenCursor.IsNominalBoundary(token))
                 break;
             var modifierAdverb = TokenCursor.HasKind(token, WordKind.Adverb) && LookAhead(offset + 1) is { } adjective &&
                 TokenCursor.HasKind(adjective, WordKind.Adjective);
@@ -697,7 +773,7 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
         return hasHead;
     }
 
-    private bool ConsumeNounPhrase(bool stopAtVerb, bool allowUnknownHead)
+    private bool ConsumeNounPhrase(bool stopAtVerb, bool allowUnknownHead, bool allowNominalBeforeAuxiliary)
     {
         var hasHead = false;
         var afterNoun = false;
@@ -727,7 +803,8 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
             var subjectRun = stopAtVerb && UnknownRunBeforeVerb(0);
             var inferred = (!hasHead || allowUnknownHead || subjectRun) &&
                 CanInferUnknownNominal(token, hasDeterminer || allowUnknownHead || subjectRun, stopAtVerb, _cursor.PeekNext());
-            if ((stopAtVerb && hasHead && TokenCursor.HasKind(token, WordKind.Verb)) ||
+            if ((stopAtVerb && hasHead && TokenCursor.HasKind(token, WordKind.Verb) &&
+                 !(allowNominalBeforeAuxiliary && IsNominalBeforeAuxiliary(0))) ||
                 TokenCursor.IsNominalBoundary(token) || !(TokenCursor.IsNominal(token) || IsModifierAdverb(token) || inferred))
                 break;
             hasHead |= IsNounPhraseHead(token) && !IsPrenominalAdjective(0, stopAtVerb) &&
@@ -740,6 +817,13 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
         }
         return hasHead;
     }
+
+    private bool IsNominalBeforeAuxiliary(int offset) =>
+        LookAhead(offset) is { } noun && TokenCursor.HasKind(noun, WordKind.Noun) &&
+        LookAhead(offset + 1) is { } auxiliary &&
+        auxiliary.Words.Any(word => word.Kind == WordKind.Verb && word.Lemma == "be") &&
+        !(LookAhead(offset + 2) is { } verb && TokenCursor.HasKind(verb, WordKind.Verb) &&
+          LookAhead(offset + 3) is { } adjective && TokenCursor.HasKind(adjective, WordKind.Adjective));
 
     private static bool CanInferUnknownNominal(Token token, bool hasDeterminer, bool stopAtVerb, Token? next) =>
         token.Kind == TokenKind.UnknownWord && !TokenCursor.IsPronounContraction(token) &&

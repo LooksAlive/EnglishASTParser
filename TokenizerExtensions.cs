@@ -56,7 +56,10 @@ internal static class TokenizerExtensions
         if (text.AsSpan(position).StartsWith("...", StringComparison.Ordinal))
             position += 3;
         else if (text.AsSpan(position).StartsWith("--", StringComparison.Ordinal))
-            position += 2;
+        {
+            do position++;
+            while (position < text.Length && text[position] == '-');
+        }
         else
             position += char.IsSurrogatePair(text, position) ? 2 : 1;
         return kind;
