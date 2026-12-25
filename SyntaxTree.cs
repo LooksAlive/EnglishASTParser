@@ -69,6 +69,7 @@ public sealed record ClauseNode(
     public IReadOnlyList<AdverbialNode> Adjuncts { get; init; } = [];
     public IReadOnlyList<InfinitiveNode> Infinitives { get; init; } = [];
     public IReadOnlyList<SubordinateClauseNode> Subordinates { get; init; } = [];
+    public IReadOnlyList<SubordinateClauseNode> SubjectSubordinates { get; init; } = [];
     // Further predicates sharing this clause's subject ("sat in there and studied").
     public IReadOnlyList<CoordinatedClauseNode> PredicateCoordinations { get; init; } = [];
     public SubordinateClauseNode? Subordinate => Subordinates.Count > 0 ? Subordinates[0] : null;

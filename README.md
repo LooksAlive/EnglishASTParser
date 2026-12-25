@@ -230,7 +230,10 @@ DocumentNode document = new Parser().Parse(tokenization);
 ```
 
 `Parser.Parse(tokens)` is also available for plain token streams, but cannot recover Markdown block
-metadata. `DocumentNode.Contents` holds ordered paragraphs, sections and blocks; `Paragraphs` and
+metadata. Both entry points analyze bounded token regions directly; `GrammarParser` and
+`Parser.Parse(grammar)` remain available as compatibility APIs. Sentence boundaries are heuristic:
+common titles, initials, abbreviations, decimals and punctuation inside balanced groups receive
+special handling, but ambiguous boundaries can still be wrong. `DocumentNode.Contents` holds ordered paragraphs, sections and blocks; `Paragraphs` and
 `Sentences` are flattened views; `Sentences` includes parsed list items and table cells. Each sentence contains its source `Tokens` and a list of parsed `Nodes`. A simple
 sentence has one `ActionStatementNode`, with a `Subject`, an `Action`, arguments and modifiers.
 For `Birds fly over the quiet lake.`, the subject is `Birds`, the action is `fly`, and a modifier
@@ -244,6 +247,8 @@ heuristic suggestions, not confirmed identities. JSON uses mention IDs to avoid 
 expressions preserve their verb tokens and inferred tense, aspect, negation, modality and voice.
 Subordinate and coordinated actions are nested; a coordination that shares its subject marks that
 fact rather than fabricating a second occurrence. Fragments have a `FragmentExpressionNode`.
+Comma-bounded relative clauses between a subject and its verb are retained in `SubjectClauses`;
+the relative marker is not resolved to an antecedent.
 Terminal comma-separated noun lists with at least three items retain their members as conjuncts;
 two-item comma appositions remain separate. Standalone `to`-infinitive objectives become
 `InfinitiveExpressionNode` values with no invented subject and remain `Partial`.
@@ -324,12 +329,20 @@ can overlap, for example in contractions or nested modifiers; use document token
 - `AssociationNode` links a recognized URL or Markdown link to a same-line description after a
 	spaced dash or colon. It preserves the separator and description tokens without fetching the URL.
 
+`DocumentNode.Annotations` contains source-backed `GroupNode` values for balanced `()`, `[]`, `{}`
+and `<>`, `SymbolNode` values, and unclassified `RelationCandidateNode` and
+`SeparatedListCandidateNode` values. These are structural candidates, not confirmed meanings;
+unmatched delimiters remain in the original tokens. Annotations are scoped to source regions and
+their JSON locations are always included. Opaque code and destinations are not interpreted.
+
 Entity phrases can include unknown words, including multiword capitalized names. A lowercase unknown
-can also be proposed as a noun head after a determiner or directly before a recognized subject verb.
+can also be proposed as a noun head after a determiner, in an object position, or before a recognized
+subject verb, including short multiword unknown subject phrases.
 Such phrases have `IsInferred` set and keep their sentence `Partial`; they are not confirmed nouns or
 identified entities. `ContainsUnknownWords` flags unknown words in any entity phrase, including
 capitalized names, whose existing grammar status is unchanged. Unknown-word diagnostics and original
-tokens remain available. Standalone lowercase unknowns are not automatically treated as entities.
+tokens remain available. A short standalone unknown phrase can be proposed as an inferred, partial
+entity fragment; it is not classified or confirmed as a noun.
 
 ### Literals
 

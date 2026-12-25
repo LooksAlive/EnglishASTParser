@@ -11,7 +11,7 @@ public sealed record MarkdownTokenizationResult(
     public IReadOnlyList<Location> Formatting { get; init; } = [];
 }
 
-public enum MarkdownBlockKind { Heading, Code, Math, Table, Image, Quote, List, ThematicBreak, FrontMatter, Html, Other }
+public enum MarkdownBlockKind { Heading, Code, Math, Table, Image, Quote, List, ThematicBreak, FrontMatter, Html, Other, Paragraph }
 
 public sealed record MarkdownBlockSpan(Location Location, MarkdownBlockKind Kind, int? Level = null,
     string? Title = null, string? Detail = null)
@@ -148,7 +148,7 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
             if (block is not MarkdownObject root)
                 continue;
             var htmlInlines = new List<Location>();
-            if (block is not ParagraphBlock && GetLocation(root.SourceSpan, block is FrontMatterBlock) is { } location)
+            if (GetLocation(root.SourceSpan, block is FrontMatterBlock) is { } location)
             {
                 var nestedTables = root.Descendants().OfType<TableBlock>()
                     .Select(table => (Table: table, Location: GetLocation(table.SourceSpan))).ToArray();
@@ -163,6 +163,7 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
                         markdown[table.Location.Value.Start..table.Location.Value.End], span => GetLocation(span))).ToArray();
                 var (kind, level, title, detail) = block switch
                 {
+                    ParagraphBlock => (MarkdownBlockKind.Paragraph, null, null, null),
                     HeadingBlock heading => (MarkdownBlockKind.Heading, (int?)heading.Level, heading.Text, (string?)null),
                     CodeBlock code => (MarkdownBlockKind.Code, null, null, code.InfoString),
                     MathBlock => (MarkdownBlockKind.Math, null, null, null),
@@ -277,9 +278,21 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
                         Diagnostics = expression.Diagnostics.Append(new MathDiagnostic("math-unterminated-delimiter", "Warning",
                             "Math delimiter or environment is not closed.", math.Location)).ToArray()
                     };
-                var overlapsBlock = blocks.Any(block => block.Location.Start < math.Location.End && math.Location.Start < block.Location.End);
+                var overlapsBlock = blocks.Any(block => block.Kind != MarkdownBlockKind.Paragraph &&
+                    block.Location.Start < math.Location.End && math.Location.Start < block.Location.End);
                 if (math.Notation is MathNotation.DisplayBrackets or MathNotation.Environment && !overlapsBlock)
+                {
+                    foreach (var paragraph in blocks.Where(block => block.Kind == MarkdownBlockKind.Paragraph &&
+                        block.Location.Start < math.Location.End && math.Location.Start < block.Location.End).ToArray())
+                    {
+                        blocks.Remove(paragraph);
+                        if (paragraph.Location.Start < math.Location.Start)
+                            blocks.Add(new MarkdownBlockSpan(new Location(paragraph.Location.Start, math.Location.Start - paragraph.Location.Start), MarkdownBlockKind.Paragraph));
+                        if (math.Location.End < paragraph.Location.End)
+                            blocks.Add(new MarkdownBlockSpan(new Location(math.Location.End, paragraph.Location.End - math.Location.End), MarkdownBlockKind.Paragraph));
+                    }
                     blocks.Add(new MarkdownBlockSpan(math.Location, MarkdownBlockKind.Math) { Math = expression });
+                }
                 else
                     inlines.Add(new MarkdownInlineSpan(math.Location, MarkdownInlineKind.Math) { Math = expression });
                 opaque.Add(math.Location);

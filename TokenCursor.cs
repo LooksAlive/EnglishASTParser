@@ -154,7 +154,7 @@ public sealed class TokenCursor
     {
         while (index < _tokens.Count)
         {
-            if (IsSkipped(_tokens[index]))
+            if (IsSkipped(_tokens[index]) || _tokens[index].Text == "." && SentenceBoundary.IsAbbreviationPoint(_tokens, index))
             {
                 index++;
             }

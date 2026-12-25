@@ -396,6 +396,7 @@ public sealed partial class CorpusAnalyzer
                 foreach (var modifier in statement.Modifiers) ObserveStructure(modifier);
                 foreach (var infinitive in statement.Infinitives) ObserveStructure(infinitive);
                 foreach (var subordinate in statement.Subordinates) ObserveStructure(subordinate);
+                foreach (var subordinate in statement.SubjectClauses) ObserveStructure(subordinate);
                 foreach (var coordination in statement.Coordinations) ObserveStructure(coordination);
                 foreach (var adverbial in statement.LeadIns.Concat(statement.Adjuncts)) ObserveStructure(adverbial);
                 break;

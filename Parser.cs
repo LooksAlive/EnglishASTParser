@@ -5,7 +5,30 @@ public sealed class Parser
     public DocumentNode Parse(IReadOnlyList<Token> tokens)
     {
         ArgumentNullException.ThrowIfNull(tokens);
-        return Parse(new GrammarParser().Parse(tokens));
+        var paragraphs = new List<ParagraphNode>();
+        var sentences = new List<SentenceNode>();
+        var annotations = new List<AstNode>();
+        var diagnostics = new List<ParseDiagnostic>();
+        void FinishParagraph()
+        {
+            if (sentences.Count == 0) return;
+            var location = new Location(sentences[0].Location.Start, sentences[^1].Location.End - sentences[0].Location.Start);
+            paragraphs.Add(new ParagraphNode(location, sentences.ToArray()));
+            annotations.AddRange(AnnotationParser.Parse(sentences.SelectMany(sentence => sentence.Tokens).ToArray()));
+            sentences.Clear();
+        }
+        foreach (var region in SentenceBoundary.Split(tokens, 0))
+        {
+            sentences.Add(BuildSentence(SentenceAnalysis.Parse(region, diagnostics)));
+            if (region.EndsParagraph) FinishParagraph();
+        }
+        FinishParagraph();
+        return EntityLinker.Link(new DocumentNode(string.Concat(tokens.Select(token => token.Text)), paragraphs, diagnostics)
+        {
+            Contents = paragraphs,
+            Tokens = tokens,
+            Annotations = annotations
+        });
     }
 
     public DocumentNode Parse(GrammarResult grammar)
@@ -29,7 +52,9 @@ public sealed class Parser
         return EntityLinker.Link(new DocumentNode(string.Concat(tokens.Select(token => token.Text)), paragraphs, grammar.Diagnostics)
         {
             Contents = paragraphs,
-            Tokens = tokens
+            Tokens = tokens,
+            Annotations = grammar.Document.Paragraphs.SelectMany(paragraph => AnnotationParser.Parse(
+                paragraph.Sentences.SelectMany(sentence => sentence.Tokens).ToArray())).ToArray()
         });
     }
 
@@ -47,6 +72,7 @@ public sealed class Parser
         }
 
         var paragraphs = new List<ParagraphNode>();
+        var annotations = new List<AstNode>();
         var diagnostics = new List<ParseDiagnostic>();
         var inlines = tokenization.Inlines.Select(inline => new InlineNode(inline.Location, inline.Kind, inline.Label, inline.Destination)
         {
@@ -101,19 +127,20 @@ public sealed class Parser
         {
             var regionTokens = SliceRegion(location);
             if (regionTokens.Count == 0) return [];
-            var grammar = new GrammarParser().Parse(regionTokens, location.Start);
-            diagnostics.AddRange(grammar.Diagnostics);
-            return grammar.Document.Paragraphs.SelectMany(paragraph => paragraph.Sentences)
-                .Select(sentence =>
-                {
-                    var sentenceInlines = inlines.Where(inline => inline.Location.Start >= sentence.Location.Start &&
-                        inline.Location.Start < sentence.Location.End).ToArray();
-                    return BuildSentence(sentence) with
-                    {
-                        Inlines = sentenceInlines,
-                        Associations = AssociationParser.Parse(sentence.Tokens, sentenceInlines)
-                    };
-                }).ToArray();
+            annotations.AddRange(AnnotationParser.Parse(regionTokens));
+            return SentenceBoundary.Split(regionTokens, location.Start).Select(ParseSentenceRegion).ToArray();
+        }
+
+        SentenceNode ParseSentenceRegion(SentenceTokenRegion region)
+        {
+            var sentence = BuildSentence(SentenceAnalysis.Parse(region, diagnostics));
+            var sentenceInlines = inlines.Where(inline => inline.Location.Start >= sentence.Location.Start &&
+                inline.Location.Start < sentence.Location.End).ToArray();
+            return sentence with
+            {
+                Inlines = sentenceInlines,
+                Associations = AssociationParser.Parse(sentence.Tokens, sentenceInlines)
+            };
         }
 
         TableBlockNode ParseTable(TableBlockNode table)
@@ -201,25 +228,27 @@ public sealed class Parser
             if (end <= start || string.IsNullOrWhiteSpace(text[start..end]))
                 return;
             var slice = Slice(start, end);
-            var grammar = new GrammarParser().Parse(slice, start);
-            diagnostics.AddRange(grammar.Diagnostics);
-            foreach (var paragraph in grammar.Document.Paragraphs)
+            annotations.AddRange(AnnotationParser.Parse(slice));
+            var sentences = new List<SentenceNode>();
+            void FinishParagraph()
             {
-                if (paragraph.Sentences.SelectMany(sentence => sentence.Tokens).All(token => token.Kind == TokenKind.Whitespace))
-                    continue;
-                var node = new ParagraphNode(paragraph.Location, paragraph.Sentences.Select(sentence =>
+                if (sentences.Count == 0 || sentences.SelectMany(sentence => sentence.Tokens).All(token => token.Kind == TokenKind.Whitespace))
                 {
-                    var sentenceInlines = inlines.Where(inline => inline.Location.Start >= sentence.Location.Start &&
-                        inline.Location.Start < sentence.Location.End).ToArray();
-                    return BuildSentence(sentence) with
-                    {
-                        Inlines = sentenceInlines,
-                        Associations = AssociationParser.Parse(sentence.Tokens, sentenceInlines)
-                    };
-                }).ToArray());
+                    sentences.Clear();
+                    return;
+                }
+                var location = new Location(sentences[0].Location.Start, sentences[^1].Location.End - sentences[0].Location.Start);
+                var node = new ParagraphNode(location, sentences.ToArray());
                 paragraphs.Add(node);
                 Current().Add(node);
+                sentences.Clear();
             }
+            foreach (var region in SentenceBoundary.Split(slice, start))
+            {
+                sentences.Add(ParseSentenceRegion(region));
+                if (region.EndsParagraph) FinishParagraph();
+            }
+            FinishParagraph();
         }
 
         position = 0;
@@ -228,7 +257,11 @@ public sealed class Parser
             if (block.Location.Start < position || block.Location.End > text.Length)
                 throw new ArgumentException("Markdown blocks must be ordered, non-overlapping source ranges.", nameof(tokenization));
             AddProse(position, block.Location.Start);
-            if (block.Kind == MarkdownBlockKind.Heading && block.Level is { } level)
+            if (block.Kind is MarkdownBlockKind.Heading or MarkdownBlockKind.Quote or MarkdownBlockKind.Other)
+                annotations.AddRange(AnnotationParser.Parse(SliceRegion(block.Location)));
+            if (block.Kind == MarkdownBlockKind.Paragraph)
+                AddProse(block.Location.Start, block.Location.End);
+            else if (block.Kind == MarkdownBlockKind.Heading && block.Level is { } level)
             {
                 while (sections.Count > 0 && sections.Peek().Heading.Level >= level)
                     sections.Pop().End = block.Location.Start;
@@ -283,6 +316,7 @@ public sealed class Parser
             Contents = root.Select(Freeze).ToArray(),
             Tokens = tokens,
             Inlines = inlines,
+            Annotations = annotations.OrderBy(annotation => annotation.Location.Start).ToArray(),
             UnmappedMath = tokenization.UnmappedMath
         });
     }
@@ -299,32 +333,49 @@ public sealed class Parser
         public List<object> Contents { get; } = [];
     }
 
-    private static SentenceNode BuildSentence(GrammarSentence sentence)
+    private static SentenceNode BuildSentence(GrammarSentence sentence) => BuildSentence(sentence.Location, sentence.Tokens,
+        sentence.Clause, sentence.Coordinations, sentence.Fragment, sentence.Infinitive, sentence.PartialClause,
+        sentence.PartialCoordinations, sentence.UnparsedLocation, sentence.Recoveries);
+
+    private static SentenceNode BuildSentence(SentenceAnalysis analysis)
+    {
+        var parsed = analysis.Parsed;
+        return BuildSentence(analysis.Region.Location, analysis.Region.Tokens,
+            analysis.Complete ? parsed?.Clause : null, analysis.Complete ? parsed!.Coordinations : [],
+            analysis.Complete ? parsed?.Fragment : null, parsed?.Infinitive,
+            analysis.Complete ? null : parsed?.Clause, analysis.Complete ? [] : parsed?.Coordinations ?? [],
+            analysis.UnparsedLocation, analysis.Recoveries);
+    }
+
+    private static SentenceNode BuildSentence(Location location, IReadOnlyList<Token> tokens, ClauseNode? clause,
+        IReadOnlyList<CoordinatedClauseNode> coordinations, FragmentNode? fragment, InfinitiveNode? infinitive,
+        ClauseNode? partialClause, IReadOnlyList<CoordinatedClauseNode> partialCoordinations,
+        Location? unparsedLocation, IReadOnlyList<GrammarRecovery> recoveries)
     {
         var nodes = new List<AstNode>();
-        if (sentence.Clause is { } clause)
+        if (clause is not null)
         {
             nodes.Add(BuildStatement(clause));
-            nodes.AddRange(sentence.Coordinations.Select(coordination => BuildCoordination(coordination, false)));
+            nodes.AddRange(coordinations.Select(coordination => BuildCoordination(coordination, false)));
         }
-        else if (sentence.Fragment is { } fragment)
+        else if (fragment is not null)
             nodes.Add(new FragmentExpressionNode(fragment.Location, BuildEntity(fragment.Head),
                 fragment.Modifiers.Select(BuildModifier).ToArray(), fragment.Appositions.Select(BuildEntity).ToArray()));
-        else if (sentence.Infinitive is { } infinitive)
+        else if (infinitive is not null)
             nodes.Add(BuildInfinitive(infinitive));
         var hasStructure = nodes.Count > 0;
-        var understood = hasStructure && sentence.Infinitive is null && !nodes.SelectMany(DocumentTraversal.Entities).Any(entity => entity.IsInferred);
-        if (sentence.Infinitive is not null && sentence.UnparsedLocation is { } infinitiveRemainder)
+        var understood = hasStructure && infinitive is null && !nodes.SelectMany(DocumentTraversal.Entities).Any(entity => entity.IsInferred);
+        if (infinitive is not null && unparsedLocation is { } infinitiveRemainder)
             nodes.Add(new UnparsedTextNode(infinitiveRemainder));
-        if (!hasStructure && sentence.PartialClause is { } partial && sentence.UnparsedLocation is { } remainder)
+        if (!hasStructure && partialClause is { } partial && unparsedLocation is { } remainder)
         {
             nodes.Add(BuildStatement(partial));
-            nodes.AddRange(sentence.PartialCoordinations.Select(coordination => BuildCoordination(coordination, false)));
+            nodes.AddRange(partialCoordinations.Select(coordination => BuildCoordination(coordination, false)));
             nodes.Add(new UnparsedTextNode(remainder));
         }
-        else if (!hasStructure && sentence.Tokens.Any(token => token.Kind != TokenKind.Whitespace))
-            nodes.Add(new UnparsedTextNode(sentence.UnparsedLocation ?? sentence.Location));
-        foreach (var recovery in sentence.Recoveries)
+        else if (!hasStructure && tokens.Any(token => token.Kind != TokenKind.Whitespace))
+            nodes.Add(new UnparsedTextNode(unparsedLocation ?? location));
+        foreach (var recovery in recoveries)
         {
             if (recovery.Parsed is { } parsed)
             {
@@ -337,9 +388,9 @@ public sealed class Parser
             }
             if (recovery.UnparsedLocation is { } unparsed) nodes.Add(new UnparsedTextNode(unparsed));
         }
-        return new SentenceNode(sentence.Location, sentence.Tokens, nodes, understood)
+        return new SentenceNode(location, tokens, nodes, understood)
         {
-            Literals = LiteralParser.Parse(sentence.Tokens)
+            Literals = LiteralParser.Parse(tokens)
         };
     }
 
@@ -366,6 +417,7 @@ public sealed class Parser
             Adjuncts = clause.Adjuncts.Select(BuildAdverbial).ToArray(),
             Infinitives = clause.Infinitives.Select(BuildInfinitive).ToArray(),
             Subordinates = clause.Subordinates.Select(BuildSubordinate).ToArray(),
+            SubjectClauses = clause.SubjectSubordinates.Select(BuildSubordinate).ToArray(),
             Coordinations = clause.PredicateCoordinations.Select(coordination => BuildCoordination(coordination, true)).ToArray()
         };
     }

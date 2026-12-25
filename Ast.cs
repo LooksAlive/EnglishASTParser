@@ -22,7 +22,17 @@ public sealed record DocumentNode(
     public IReadOnlyList<InlineNode> Inlines { get; init; } = [];
     public IReadOnlyList<MathUnmappedNode> UnmappedMath { get; init; } = [];
     public IReadOnlyList<EntityExpressionNode> Entities { get; init; } = [];
+    public IReadOnlyList<AstNode> Annotations { get; init; } = [];
 }
+
+public sealed record GroupNode(Location Location, string Text, string OpenDelimiter, string CloseDelimiter,
+    IReadOnlyList<GroupNode> Children) : AstNode(Location);
+public sealed record SymbolNode(Location Location, string Text) : AstNode(Location);
+public sealed record TextSpanNode(Location Location, string Text) : AstNode(Location);
+public sealed record RelationCandidateNode(Location Location, string Text, TextSpanNode Left, string Separator,
+    TextSpanNode Right) : AstNode(Location);
+public sealed record SeparatedListCandidateNode(Location Location, string Text, string Separator,
+    IReadOnlyList<TextSpanNode> Items) : AstNode(Location);
 
 public sealed record ParagraphNode(Location Location, IReadOnlyList<SentenceNode> Sentences) : AstNode(Location);
 
@@ -151,6 +161,7 @@ public sealed record ActionStatementNode(
     public IReadOnlyList<AdverbialExpressionNode> Adjuncts { get; init; } = [];
     public IReadOnlyList<InfinitiveExpressionNode> Infinitives { get; init; } = [];
     public IReadOnlyList<SubordinateActionNode> Subordinates { get; init; } = [];
+    public IReadOnlyList<SubordinateActionNode> SubjectClauses { get; init; } = [];
     public IReadOnlyList<CoordinatedActionNode> Coordinations { get; init; } = [];
 }
 

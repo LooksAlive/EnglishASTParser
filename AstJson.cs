@@ -18,6 +18,7 @@ public sealed class AstJson(AstJsonOptions? options = null)
     {
         ["text"] = document.Text,
         ["contents"] = Array(document.Contents, ConvertNode),
+        ["annotations"] = Array(document.Annotations, ConvertNode),
         ["entities"] = Array(document.Entities, ConvertEntityReference),
         ["unmappedMath"] = Array(document.UnmappedMath, ConvertNode),
         ["diagnostics"] = Array(document.Diagnostics, diagnostic => WithLocation(new JsonObject
@@ -62,6 +63,34 @@ public sealed class AstJson(AstJsonOptions? options = null)
         var json = new JsonObject();
         switch (node)
         {
+            case GroupNode group:
+                json["type"] = "Group";
+                json["text"] = group.Text;
+                json["openDelimiter"] = group.OpenDelimiter;
+                json["closeDelimiter"] = group.CloseDelimiter;
+                AddItems(json, "children", group.Children);
+                break;
+            case SymbolNode symbol:
+                json["type"] = "Symbol";
+                json["text"] = symbol.Text;
+                break;
+            case TextSpanNode span:
+                json["type"] = "TextSpan";
+                json["text"] = span.Text;
+                break;
+            case RelationCandidateNode relation:
+                json["type"] = "RelationCandidate";
+                json["text"] = relation.Text;
+                json["separator"] = relation.Separator;
+                json["left"] = ConvertNode(relation.Left);
+                json["right"] = ConvertNode(relation.Right);
+                break;
+            case SeparatedListCandidateNode list:
+                json["type"] = "SeparatedListCandidate";
+                json["text"] = list.Text;
+                json["separator"] = list.Separator;
+                AddItems(json, "items", list.Items);
+                break;
             case AssociationNode association:
                 json["type"] = "Association";
                 json["link"] = ConvertNode(association.Link);
@@ -249,6 +278,7 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 AddItems(json, "adjuncts", statement.Adjuncts);
                 AddItems(json, "infinitives", statement.Infinitives);
                 AddItems(json, "subordinates", statement.Subordinates);
+                AddItems(json, "subjectClauses", statement.SubjectClauses);
                 AddItems(json, "coordinations", statement.Coordinations);
                 break;
             case EntityExpressionNode entity:
@@ -323,6 +353,8 @@ public sealed class AstJson(AstJsonOptions? options = null)
             default:
                 throw new InvalidOperationException($"Unsupported AST node: {node.GetType().Name}");
         }
+        if (node is GroupNode or SymbolNode or TextSpanNode or RelationCandidateNode or SeparatedListCandidateNode)
+            json["location"] = new JsonObject { ["start"] = node.Location.Start, ["length"] = node.Location.Length };
         return WithLocation(json, node.Location);
     }
 

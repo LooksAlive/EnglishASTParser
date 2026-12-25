@@ -43,6 +43,8 @@ public static class DocumentTraversal
                 }
                 foreach (var subordinate in statement.Subordinates)
                     foreach (var child in Entities(subordinate.Statement)) yield return child;
+                foreach (var subordinate in statement.SubjectClauses)
+                    foreach (var child in Entities(subordinate.Statement)) yield return child;
                 foreach (var coordination in statement.Coordinations)
                     foreach (var child in Entities(coordination.Statement)) yield return child;
                 break;
