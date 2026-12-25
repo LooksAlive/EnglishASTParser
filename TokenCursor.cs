@@ -15,6 +15,15 @@ public sealed class TokenCursor
     public int Position { get; private set; }
     public Token? Current => Position < _tokens.Count ? _tokens[Position] : null;
 
+    internal (int Position, int LastConsumed) Save() => (Position, _lastConsumed);
+
+    internal void Restore((int Position, int LastConsumed) checkpoint)
+    {
+        Position = checkpoint.Position;
+        _lastConsumed = checkpoint.LastConsumed;
+        _lookahead.Clear();
+    }
+
     public Token? PeekNext(int offset = 1)
     {
         if (offset <= 0) throw new ArgumentOutOfRangeException(nameof(offset));

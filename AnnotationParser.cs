@@ -35,7 +35,7 @@ internal static class AnnotationParser
             {
                 if (stack.Count == 0) continue;
                 var open = stack.Peek().Open.Text;
-                if ((open, token.Text) is not (("(", ")") or ("[", "]") or ("{", "}") or ("<", ">")))
+                if (!DelimitersMatch(open, token.Text))
                 {
                     ClearUnclosed();
                     continue;
@@ -77,6 +77,7 @@ internal static class AnnotationParser
         var items = new List<TextSpanNode>();
         var delimiters = new Stack<string>();
         string? quote = null;
+        var mismatched = false;
         TextSpanNode? Part()
         {
             var first = current.FindIndex(token => token.Kind is not (TokenKind.Whitespace or TokenKind.Formatting));
@@ -99,6 +100,14 @@ internal static class AnnotationParser
         for (var index = 0; index < tokens.Count; index++)
         {
             var token = tokens[index];
+            if (mismatched)
+            {
+                if (token.Kind == TokenKind.Opaque || token.Kind == TokenKind.Whitespace &&
+                    token.Text.Any(character => character is '\r' or '\n' or '\u0085' or '\u2028' or '\u2029') ||
+                    SentenceBoundary.EndsSentence(tokens, index))
+                    mismatched = false;
+                continue;
+            }
             if (token.Kind == TokenKind.Opaque || token.Kind == TokenKind.Whitespace &&
                 token.Text.Any(character => character is '\r' or '\n' or '\u0085' or '\u2028' or '\u2029'))
             {
@@ -107,13 +116,23 @@ internal static class AnnotationParser
                 quote = null;
                 continue;
             }
-            if (token.Text is "\"" or "\u201c" or "\u201d")
+            if (token.Text is "\"" or "\u201c" or "\u201d" && !TokenCursor.IsEscaped(tokens, index))
             {
                 if (quote is null && token.Text != "\u201d") quote = token.Text == "\u201c" ? "\u201d" : "\"";
                 else if (token.Text == quote) quote = null;
             }
             else if (quote is null && token.Text is "(" or "[" or "{" or "<") delimiters.Push(token.Text);
-            else if (quote is null && token.Text is ")" or "]" or "}" or ">" && delimiters.Count > 0) delimiters.Pop();
+            else if (quote is null && token.Text is ")" or "]" or "}" or ">" && delimiters.Count > 0)
+            {
+                if (!DelimitersMatch(delimiters.Pop(), token.Text))
+                {
+                    current.Clear();
+                    items.Clear();
+                    delimiters.Clear();
+                    mismatched = true;
+                    continue;
+                }
+            }
             if (quote is null && delimiters.Count == 0)
             {
                 var numericComma = token.Text == "," && index > 0 && index + 1 < tokens.Count &&
@@ -136,6 +155,9 @@ internal static class AnnotationParser
         Finish();
         return result;
     }
+
+    private static bool DelimitersMatch(string open, string close) =>
+        (open, close) is ("(", ")") or ("[", "]") or ("{", "}") or ("<", ">");
 
     private static bool HasHorizontalSpace(IReadOnlyList<Token> tokens, int index) => index >= 0 && index < tokens.Count &&
         tokens[index].Kind == TokenKind.Whitespace && tokens[index].Text.All(character => character is ' ' or '\t');

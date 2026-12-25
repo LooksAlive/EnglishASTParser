@@ -264,9 +264,16 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 AddItems(json, "associations", item.Associations);
                 AddItems(json, "unparsed", item.Unparsed);
                 break;
-            case UnparsedTextNode:
+            case UnparsedTextNode unparsed:
                 json["type"] = "UnparsedText";
                 json["location"] = new JsonObject { ["start"] = node.Location.Start, ["length"] = node.Location.Length };
+                AddItems(json, "candidates", unparsed.Candidates);
+                if (unparsed.CandidateScanTruncated) json["candidateScanTruncated"] = true;
+                break;
+            case UnparsedCandidateNode candidate:
+                json["type"] = "UnparsedCandidate";
+                json["location"] = new JsonObject { ["start"] = node.Location.Start, ["length"] = node.Location.Length };
+                AddItems(json, "nodes", candidate.Nodes);
                 break;
             case ActionStatementNode statement:
                 json["type"] = "ActionStatement";

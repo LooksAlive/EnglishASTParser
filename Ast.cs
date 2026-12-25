@@ -84,7 +84,13 @@ public sealed record InlineNode(Location Location, MarkdownInlineKind Kind, stri
     public MathUnmappedNode? UnmappedMath { get; init; }
 }
 
-public sealed record UnparsedTextNode(Location Location) : AstNode(Location);
+public sealed record UnparsedTextNode(Location Location) : AstNode(Location)
+{
+    public IReadOnlyList<UnparsedCandidateNode> Candidates { get; init; } = [];
+    public bool CandidateScanTruncated { get; init; }
+}
+
+public sealed record UnparsedCandidateNode(Location Location, IReadOnlyList<AstNode> Nodes) : AstNode(Location);
 
 public sealed record AssociationNode(Location Location, InlineNode Link, Token Separator, IReadOnlyList<Token> DescriptionTokens)
     : AstNode(Location)

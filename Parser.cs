@@ -366,15 +366,15 @@ public sealed class Parser
         var hasStructure = nodes.Count > 0;
         var understood = hasStructure && infinitive is null && !nodes.SelectMany(DocumentTraversal.Entities).Any(entity => entity.IsInferred);
         if (infinitive is not null && unparsedLocation is { } infinitiveRemainder)
-            nodes.Add(new UnparsedTextNode(infinitiveRemainder));
+            nodes.Add(BuildUnparsed(infinitiveRemainder, tokens));
         if (!hasStructure && partialClause is { } partial && unparsedLocation is { } remainder)
         {
             nodes.Add(BuildStatement(partial));
             nodes.AddRange(partialCoordinations.Select(coordination => BuildCoordination(coordination, false)));
-            nodes.Add(new UnparsedTextNode(remainder));
+            nodes.Add(BuildUnparsed(remainder, tokens));
         }
         else if (!hasStructure && tokens.Any(token => token.Kind != TokenKind.Whitespace))
-            nodes.Add(new UnparsedTextNode(unparsedLocation ?? location));
+            nodes.Add(BuildUnparsed(unparsedLocation ?? location, tokens));
         foreach (var recovery in recoveries)
         {
             if (recovery.Parsed is { } parsed)
@@ -386,11 +386,95 @@ public sealed class Parser
                         recoveredFragment.Modifiers.Select(BuildModifier).ToArray(), recoveredFragment.Appositions.Select(BuildEntity).ToArray()));
                 if (parsed.Infinitive is { } recoveredInfinitive) nodes.Add(BuildInfinitive(recoveredInfinitive));
             }
-            if (recovery.UnparsedLocation is { } unparsed) nodes.Add(new UnparsedTextNode(unparsed));
+            if (recovery.UnparsedLocation is { } unparsed) nodes.Add(BuildUnparsed(unparsed, tokens));
         }
         return new SentenceNode(location, tokens, nodes, understood)
         {
             Literals = LiteralParser.Parse(tokens)
+        };
+    }
+
+    private static UnparsedTextNode BuildUnparsed(Location location, IReadOnlyList<Token> tokens)
+    {
+        const int maxSegments = 64;
+        const int maxTokensPerSegment = 128;
+        var candidates = new List<UnparsedCandidateNode>();
+        var start = 0;
+        var end = tokens.Count;
+        while (start < end)
+        {
+            var middle = start + (end - start) / 2;
+            if (tokens[middle].Location.End <= location.Start) start = middle + 1;
+            else end = middle;
+        }
+
+        var segment = new List<Token>();
+        var segments = 0;
+        var truncated = false;
+        var oversized = false;
+        void FinishSegment()
+        {
+            if (oversized)
+            {
+                truncated = true;
+                segment.Clear();
+                oversized = false;
+                segments++;
+                return;
+            }
+            if (!segment.Any(token => token.Kind is TokenKind.Word or TokenKind.UnknownWord))
+            {
+                segment.Clear();
+                return;
+            }
+            if (++segments > maxSegments)
+            {
+                truncated = true;
+                segment.Clear();
+                return;
+            }
+            var parsed = new SentenceParser(segment).Parse();
+            if (parsed is not null && parsed.UnparsedLocation is null)
+            {
+                var nodes = new List<AstNode>();
+                if (parsed.Clause is { } clause) nodes.Add(BuildStatement(clause));
+                nodes.AddRange(parsed.Coordinations.Select(coordination => BuildCoordination(coordination, false)));
+                if (parsed.Fragment is { } fragment)
+                    nodes.Add(new FragmentExpressionNode(fragment.Location, BuildEntity(fragment.Head),
+                        fragment.Modifiers.Select(BuildModifier).ToArray(), fragment.Appositions.Select(BuildEntity).ToArray()));
+                if (parsed.Infinitive is { } infinitive) nodes.Add(BuildInfinitive(infinitive));
+                if (nodes.Count > 0)
+                    candidates.Add(new UnparsedCandidateNode(
+                        new Location(nodes[0].Location.Start, nodes[^1].Location.End - nodes[0].Location.Start), nodes.ToArray()));
+            }
+            segment.Clear();
+        }
+
+        for (var index = start; index < tokens.Count && tokens[index].Location.Start < location.End; index++)
+        {
+            var token = tokens[index];
+            if (token.Location.Start < location.Start || token.Location.End > location.End)
+            {
+                truncated = true;
+                FinishSegment();
+                continue;
+            }
+            if (token.Kind == TokenKind.Opaque ||
+                token.Kind == TokenKind.Whitespace && token.Text.Any(character => character is '\r' or '\n' or '\u0085' or '\u2028' or '\u2029') ||
+                token.Kind is TokenKind.Symbol or TokenKind.Punctuation &&
+                    !(token.Text == "." && SentenceBoundary.IsAbbreviationPoint(tokens, index)))
+            {
+                FinishSegment();
+                continue;
+            }
+            if (segment.Count < maxTokensPerSegment && !oversized) segment.Add(token);
+            else oversized = true;
+        }
+        FinishSegment();
+        return new UnparsedTextNode(location)
+        {
+            Candidates = candidates.ToArray(),
+            CandidateScanTruncated = truncated
         };
     }
 

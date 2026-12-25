@@ -49,9 +49,26 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
         if (clause is null || _tooDeep)
             return null;
 
+        if (_cursor.Current is { } comma && TokenCursor.IsComma(comma) &&
+            LooksLikeCommaSeparatedClause() && IsAbsoluteLeadIn(clause))
+        {
+            _cursor.Consume();
+            var main = ParseClause();
+            if (main is null)
+                return null;
+            var leadInTokens = tokens.Where(token => token.Location.Start >= clause.Location.Start &&
+                token.Location.End <= clause.Location.End).ToArray();
+            clause = main with
+            {
+                Location = new Location(clause.Location.Start, main.Location.End - clause.Location.Start),
+                LeadIns = new[] { new AdverbialNode(clause.Location, leadInTokens, null) }.Concat(main.LeadIns).ToArray()
+            };
+        }
+
         var coordinations = new List<CoordinatedClauseNode>();
         var parsedEnd = clause.Location.End;
-        while (_cursor.Current is { } conjunction && IsClauseConjunction(conjunction))
+        while (_cursor.Current is { } conjunction &&
+               (IsClauseConjunction(conjunction) || TokenCursor.IsComma(conjunction) && LooksLikeCommaSeparatedClause()))
         {
             if (LooksLikeTrailingAdjectiveNoun()) break;
             _cursor.Consume();
@@ -142,7 +159,14 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
                 }
             }
             if (ParsePredicate(start, leadIns, subject, depth) is { } clause)
+            {
+                if (leadIns.Count == 0 && subject.Tokens.FirstOrDefault() is { } marker &&
+                    IsSubordinator(marker) && clause.Verb.Head is { } ambiguous &&
+                    TokenCursor.IsNominalHead(ambiguous) && _cursor.Current is { } auxiliary &&
+                    TokenCursor.IsAuxiliary(auxiliary))
+                    return null;
                 return clause with { SubjectSubordinates = subjectSubordinates };
+            }
         }
         if (depth == 0 && leadIns.Count == 0 && subject is not null && subject.Tokens.Count > 0)
         {
@@ -179,10 +203,13 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
         while (_cursor.Current is { } token && _steps++ <= MaxSteps)
         {
             var tokenStart = _cursor.Position;
+            if (token.Kind == TokenKind.UnknownWord && token.Text.EndsWith("ed", StringComparison.OrdinalIgnoreCase) &&
+                verb.Head is { } auxiliary && TokenCursor.IsAuxiliary(auxiliary))
+                break;
             if (TokenCursor.IsComma(token))
             {
                 // A nested clause ends at a comma so the enclosing clause can continue.
-                if (depth > 0)
+                if (depth > 0 || LooksLikeCommaSeparatedClause())
                     break;
                 _cursor.Consume();
                 continue;
@@ -300,6 +327,20 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
                     continue;
                 }
             }
+            if (IsTerminalLocativeAdverb(0))
+            {
+                _cursor.Consume();
+                adjuncts.Add(new AdverbialNode(_cursor.LocationFrom(tokenStart), _cursor.TokensFrom(tokenStart), null));
+                continue;
+            }
+            if (token.Text.Equals("in", StringComparison.OrdinalIgnoreCase) &&
+                _cursor.PeekNext() is { } following && following.Text.Equals("for", StringComparison.OrdinalIgnoreCase) &&
+                PreviewNounPhrase(2, stopAtVerb: false, out _, allowUnknownHead: true))
+            {
+                _cursor.Consume();
+                adjuncts.Add(new AdverbialNode(_cursor.LocationFrom(tokenStart), _cursor.TokensFrom(tokenStart), null));
+                continue;
+            }
             {
                 if (ParseNounPhrase(stopAtVerb: false, allowUnknownHead: true) is { } phrase)
                 {
@@ -346,6 +387,18 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
         _cursor.Current is { } token &&
         (TokenCursor.HasKind(token, WordKind.Verb) ||
          (IsPureAdverb(token) && _cursor.PeekNext() is { } next && TokenCursor.HasKind(next, WordKind.Verb)));
+
+    private bool LooksLikeCommaSeparatedClause() =>
+        _cursor.PeekNext() is { } next && (TokenCursor.IsPronounContraction(next) ||
+            PreviewNounPhrase(1, stopAtVerb: true, out var after) &&
+            LookAhead(after) is { } predicate && TokenCursor.HasKind(predicate, WordKind.Verb));
+
+    private static bool IsAbsoluteLeadIn(ClauseNode clause) =>
+        clause.LeadIns.Count == 0 && clause.Object is null && clause.Modifiers.Count == 0 &&
+        clause.Verb.Tokens.Count == 1 && clause.Verb.Head is { } verb &&
+        verb.Text.EndsWith("ing", StringComparison.OrdinalIgnoreCase) &&
+        verb.Words.Any(word => word.Kind == WordKind.Verb &&
+            !word.Lemma.Equals(verb.Text, StringComparison.OrdinalIgnoreCase));
 
     private bool LooksLikeTrailingAdjectiveNoun()
     {
@@ -463,9 +516,10 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
         while (_cursor.Current is { } token && _steps++ <= MaxSteps)
         {
             var start = _cursor.Position;
+            var checkpoint = _cursor.Save();
             AdverbialNode? leadIn = null;
             var commaRequired = true;
-            if (IsPureAdverb(token) || IsDiscourseMarker(token) ||
+            if (IsPureAdverb(token) || IsDiscourseMarker(token) || IsSubjectFocusLeadIn(token) ||
                 (TokenCursor.HasKind(token, WordKind.Conjunction) && !IsSubordinator(token) &&
                  token.Text.ToLowerInvariant() is "and" or "but" or "or" or "so" or "yet"))
             {
@@ -497,11 +551,19 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
             if (leadIn is not null && _cursor.Current is { } comma && TokenCursor.IsComma(comma))
                 _cursor.Consume();
             else if (leadIn is null || commaRequired)
+            {
+                _cursor.Restore(checkpoint);
                 break;
+            }
             leadIns.Add(leadIn);
         }
         return leadIns;
     }
+
+    private bool IsSubjectFocusLeadIn(Token token) =>
+        token.Text.ToLowerInvariant() is "only" or "even" or "just" &&
+        PreviewNounPhrase(1, stopAtVerb: true, out var after) &&
+        LookAhead(after) is { } predicate && TokenCursor.HasKind(predicate, WordKind.Verb);
 
     private bool HasCommaAhead()
     {
@@ -564,6 +626,7 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
         var hasDeterminer = false;
         while (LookAhead(offset) is { } token)
         {
+            if (hasHead && IsTerminalLocativeAdverb(offset)) break;
             if (!hasHead && TokenCursor.IsComma(token) && LookAhead(offset + 1) is { } next &&
                 TokenCursor.HasKind(next, WordKind.Adjective))
             {
@@ -583,7 +646,8 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
             var inferred = (!hasHead || allowUnknownHead || subjectRun) &&
                 CanInferUnknownNominal(token, hasDeterminer || allowUnknownHead || subjectRun, stopAtVerb, LookAhead(offset + 1));
             if (!TokenCursor.IsNominal(token) && !modifierAdverb && !inferred) break;
-            hasHead |= IsNounPhraseHead(token) && !IsPrenominalAdjective(offset, stopAtVerb) || inferred;
+            hasHead |= IsNounPhraseHead(token) && !IsPrenominalAdjective(offset, stopAtVerb) &&
+                !IsPrenominalDeterminer(offset, stopAtVerb) || inferred;
             hasDeterminer |= TokenCursor.HasKind(token, WordKind.Determiner);
             afterNoun = (TokenCursor.HasKind(token, WordKind.Noun) || TokenCursor.HasKind(token, WordKind.Pronoun)) &&
                         !TokenCursor.HasKind(token, WordKind.Determiner) && !TokenCursor.HasKind(token, WordKind.Verb) &&
@@ -601,6 +665,7 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
         var hasDeterminer = false;
         while (_cursor.Current is { } token)
         {
+            if (hasHead && IsTerminalLocativeAdverb(0)) break;
             if (!hasHead && TokenCursor.IsComma(token) && _cursor.PeekNext() is { } next &&
                 TokenCursor.HasKind(next, WordKind.Adjective))
             {
@@ -626,7 +691,8 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
             if ((stopAtVerb && hasHead && TokenCursor.HasKind(token, WordKind.Verb)) ||
                 TokenCursor.IsNominalBoundary(token) || !(TokenCursor.IsNominal(token) || IsModifierAdverb(token) || inferred))
                 break;
-            hasHead |= IsNounPhraseHead(token) && !IsPrenominalAdjective(0, stopAtVerb) || inferred;
+            hasHead |= IsNounPhraseHead(token) && !IsPrenominalAdjective(0, stopAtVerb) &&
+                !IsPrenominalDeterminer(0, stopAtVerb) || inferred;
             hasDeterminer |= TokenCursor.HasKind(token, WordKind.Determiner);
             afterNoun = (TokenCursor.HasKind(token, WordKind.Noun) || TokenCursor.HasKind(token, WordKind.Pronoun)) &&
                         !TokenCursor.HasKind(token, WordKind.Determiner) && !TokenCursor.HasKind(token, WordKind.Verb) &&
@@ -678,6 +744,15 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
          noun.Words.Where(word => word.Kind == WordKind.Noun).Max(word => word.Entry?.Synsets.Count ?? 0) >
          noun.Words.Where(word => word.Kind == WordKind.Verb).Select(word => word.Entry?.Synsets.Count ?? 0).DefaultIfEmpty().Max());
 
+    private bool IsPrenominalDeterminer(int offset, bool stopAtVerb) =>
+        stopAtVerb && LookAhead(offset) is { } determiner && TokenCursor.HasKind(determiner, WordKind.Determiner) &&
+        LookAhead(offset + 1) is { } noun && TokenCursor.HasKind(noun, WordKind.Noun) &&
+        LookAhead(offset + 2) is { } verb && TokenCursor.HasKind(verb, WordKind.Verb);
+
+    private bool IsTerminalLocativeAdverb(int offset) =>
+        LookAhead(offset) is { } token && token.Text.ToLowerInvariant() is "here" or "there" or "elsewhere" or "outside" or "inside" &&
+        (LookAhead(offset + 1) is not { } next || TokenCursor.IsClosingPunctuation(next) || TokenCursor.IsPause(next));
+
     private static bool IsNounPhraseHead(Token token) => TokenCursor.IsNominalHead(token) &&
         !(TokenCursor.HasKind(token, WordKind.Determiner) && token.Text.ToLowerInvariant() is "a" or "an" or "the");
 
@@ -698,11 +773,15 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
 
         while (TokenCursor.IsAuxiliary(verb) && _cursor.Current is { } next)
         {
+            if (verb.Words.Any(word => word.Kind == WordKind.Verb && word.Lemma == "have") &&
+                TokenCursor.IsNominalHead(next) && LooksLikeNominalList())
+                break;
             if (TokenCursor.HasKind(next, WordKind.Verb) && !TokenCursor.IsPronounContraction(next) && !IsPredicativeAdjective(verb, next))
             {
                 verb = _cursor.Consume();
             }
-            else if (TokenCursor.HasKind(next, WordKind.Adverb) && _cursor.PeekNext() is { } after &&
+            else if (TokenCursor.HasKind(next, WordKind.Adverb) && !TokenCursor.HasKind(next, WordKind.Determiner) &&
+                     _cursor.PeekNext() is { } after &&
                      TokenCursor.HasKind(after, WordKind.Verb))
             {
                 _cursor.Consume();
@@ -722,9 +801,28 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
             return new VerbPhraseNode(_cursor.LocationFrom(start), consumed);
 
         var verbTokens = new List<Token> { preVerb };
+        if (TokenCursor.IsPronounContraction(preVerb) && consumed.Count > 0)
+        {
+            var gapStart = start;
+            while (gapStart > 0 && tokens[gapStart - 1].Location.Start >= preVerb.Location.End)
+                gapStart--;
+            for (var index = gapStart; index < start; index++)
+                verbTokens.Add(tokens[index]);
+        }
         verbTokens.AddRange(consumed);
         var first = preVerb.Location.Start;
         return new VerbPhraseNode(new Location(first, verbTokens[^1].Location.End - first), verbTokens);
+    }
+
+    private bool LooksLikeNominalList()
+    {
+        if (!PreviewNounPhrase(0, stopAtVerb: false, out var after) ||
+            LookAhead(after) is not { } separator || !IsListSeparator(separator))
+            return false;
+        var next = after + 1;
+        if (TokenCursor.IsComma(separator) && LookAhead(next) is { } conjunction && IsConjunctionWord(conjunction))
+            next++;
+        return PreviewNounPhrase(next, stopAtVerb: false, out _);
     }
 
     private IReadOnlyList<PrepositionalPhraseNode>? ParsePrepositionalPhrases(bool stopAtVerb)
@@ -756,6 +854,7 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
 
     private static bool IsPureAdverb(Token token) =>
         TokenCursor.HasKind(token, WordKind.Adverb) && !TokenCursor.IsNominalHead(token) &&
+        !TokenCursor.HasKind(token, WordKind.Determiner) &&
         !TokenCursor.HasKind(token, WordKind.Verb) && !TokenCursor.HasKind(token, WordKind.Preposition) &&
         !TokenCursor.HasKind(token, WordKind.Adjective);
 
@@ -765,7 +864,7 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
             word.Lemma.Equals(next.Text, StringComparison.OrdinalIgnoreCase));
 
     private static bool IsSubordinator(Token token) =>
-        token.Kind == TokenKind.Word && Subordinators.Contains(token.Text);
+        token.Kind is TokenKind.Word or TokenKind.UnknownWord && Subordinators.Contains(token.Text);
 
     private static bool IsConjunctionWord(Token token) =>
         token.Text.Equals("and", StringComparison.OrdinalIgnoreCase) ||
