@@ -10,6 +10,50 @@ public sealed class FailedResultsTests
         new Tokenizer(new WordMatcher(WordNetReader.Read(
             Path.Combine(AppContext.BaseDirectory, "english-wordnet-2025", "oewn2025")))));
 
+    [Theory]
+    [InlineData("Order out of chaos.", "Order", "chaos")]
+    [InlineData("A path out of darkness.", "A path", "darkness")]
+    public void CompoundPrepositionPreservesBothWords(string text, string head, string obj)
+    {
+        var sentence = Assert.Single(new Parser().Parse(Tokenizer.Value.Tokenize(text)).Sentences);
+        Assert.True(sentence.Understood);
+        var fragment = Assert.IsType<FragmentExpressionNode>(Assert.Single(sentence.Nodes));
+        Assert.Equal(head, fragment.Head.Text);
+        var modifier = Assert.Single(fragment.Modifiers);
+        Assert.Equal("out", modifier.LeadingMarker?.Text, ignoreCase: true);
+        Assert.Equal("of", modifier.Preposition.Text);
+        Assert.Equal(obj, modifier.Object.Text);
+        Assert.Equal("out of " + obj, text.Substring(modifier.Location.Start, modifier.Location.Length));
+    }
+
+    [Theory]
+    [InlineData("You won't work.", "won't", "will", true)]
+    [InlineData("You won\u2019t work.", "won\u2019t", "will", true)]
+    [InlineData("You won\u02bct work.", "won\u02bct", "will", true)]
+    [InlineData("She'll work.", "She'll", "will", false)]
+    [InlineData("She\u2019ll work.", "She\u2019ll", "will", false)]
+    [InlineData("She\u02bcll work.", "She\u02bcll", "will", false)]
+    public void ContractionsPreserveOriginalSpelling(string text, string contraction, string lemma, bool negated)
+    {
+        var document = new Parser().Parse(Tokenizer.Value.Tokenize(text));
+        var sentence = Assert.Single(document.Sentences);
+        Assert.True(sentence.Understood);
+        var token = Assert.Single(document.Tokens, token => token.Text == contraction);
+        Assert.Equal(contraction, text.Substring(token.Location.Start, token.Location.Length));
+        Assert.Equal(lemma, VerbAnalyzer.LemmaOf(token));
+        Assert.Equal(negated, Assert.Single(sentence.Nodes.OfType<ActionStatementNode>()).Action.IsNegated);
+    }
+
+    [Theory]
+    [InlineData("Order out of.")]
+    [InlineData("Order out of @.")]
+    public void IncompleteCompoundPrepositionsAreNotUnderstood(string text)
+    {
+        var sentence = Assert.Single(new Parser().Parse(Tokenizer.Value.Tokenize(text)).Sentences);
+        Assert.False(sentence.Understood);
+        Assert.Contains(sentence.Nodes, node => node is UnparsedTextNode);
+    }
+
     public static IEnumerable<object[]> FailedInputs()
     {
         using var stream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "FailedResultInputs.json"));

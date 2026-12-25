@@ -10,6 +10,46 @@ public sealed class UnparsedCandidateTests
 
     private static DocumentNode Parse(string text) => new Parser().Parse(Tokenizer.Value.Tokenize(text));
 
+    public static IEnumerable<object[]> SymbolSeparatedClauses()
+    {
+        var clauses = new (string Text, string Subject, string Verb)[]
+        {
+            ("birds fly", "birds", "fly"),
+            ("cats sleep", "cats", "sleep"),
+            ("dogs bark", "dogs", "bark"),
+            ("the child reads", "the child", "reads"),
+            ("the teacher writes", "the teacher", "writes"),
+            ("the dog sleeps", "the dog", "sleeps"),
+            ("the red bird sings", "the red bird", "sings"),
+            ("she reads a book", "she", "reads"),
+            ("the baby cried", "the baby", "cried"),
+            ("the sun shines", "the sun", "shines"),
+            ("Zogblor reads", "Zogblor", "reads"),
+            ("flarnix sleeps", "flarnix", "sleeps")
+        };
+        foreach (var separator in new[] { "#", "@", "/", "+", "=", "%", "|", "\u2014", "\u2013" })
+            foreach (var clause in clauses)
+                yield return [clause.Text, clause.Subject, clause.Verb, separator];
+    }
+
+    [Theory]
+    [MemberData(nameof(SymbolSeparatedClauses))]
+    public void SymbolSeparatedRecoveryRemainsTentativeAndSourceBacked(
+        string clause, string subject, string verb, string separator)
+    {
+        var text = $"@ {clause} {separator} cats sleep.";
+        var document = Parse(text);
+        var sentence = Assert.Single(document.Sentences);
+        Assert.False(sentence.Understood);
+        var unparsed = Assert.Single(sentence.Nodes.OfType<UnparsedTextNode>());
+        var first = unparsed.Candidates[0];
+        var action = Assert.IsType<ActionStatementNode>(Assert.Single(first.Nodes));
+        Assert.Equal(subject, action.Subject?.Text);
+        Assert.Equal(verb, action.Action.Text);
+        Assert.Equal(clause, text.Substring(first.Location.Start, first.Location.Length));
+        Assert.Empty(document.Entities);
+    }
+
     [Theory]
     [InlineData("@ birds fly, cats sleep.", "birds", "fly", "cats", "sleep")]
     [InlineData("@ dogs bark, the child reads.", "dogs", "bark", "the child", "reads")]

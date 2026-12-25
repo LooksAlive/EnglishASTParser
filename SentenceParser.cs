@@ -846,7 +846,7 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
                 _cursor.PeekNext() is { } afterTime && afterTime.Text.ToLowerInvariant() is "for" or "to")
                 break;
             if ((verb.Words.Any(word => word.Kind == WordKind.Verb && word.Lemma == "be") ||
-                 TokenCursor.IsPronounContraction(verb) && verb.Text.Replace('\u2019', '\'').EndsWith("'s", StringComparison.OrdinalIgnoreCase)) &&
+                 TokenCursor.IsPronounContraction(verb) && TokenCursor.NormalizeApostrophes(verb.Text).EndsWith("'s", StringComparison.OrdinalIgnoreCase)) &&
                 IsTerminalParticle())
                 break;
             if (TokenCursor.HasKind(next, WordKind.Verb) && !TokenCursor.IsPronounContraction(next) && !IsPredicativeAdjective(verb, next))
@@ -915,10 +915,16 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
     private PrepositionalPhraseNode? ParsePrepositionalPhrase(bool stopAtVerb)
     {
         var start = _cursor.Position;
-        if (!PreviewNounPhrase(1, stopAtVerb, out _, allowUnknownHead: true)) return null;
+        var compound = _cursor.Current is { } current && current.Text.Equals("out", StringComparison.OrdinalIgnoreCase) &&
+            _cursor.PeekNext() is { } next && next.Text.Equals("of", StringComparison.OrdinalIgnoreCase);
+        if (!PreviewNounPhrase(compound ? 2 : 1, stopAtVerb, out _, allowUnknownHead: true)) return null;
+        var marker = compound ? _cursor.Consume() : null;
         var preposition = _cursor.Consume();
         var obj = ParseNounPhrase(stopAtVerb, allowUnknownHead: true);
-        return obj is null ? null : new PrepositionalPhraseNode(_cursor.LocationFrom(start), preposition, obj);
+        return obj is null ? null : new PrepositionalPhraseNode(_cursor.LocationFrom(start), preposition, obj)
+        {
+            LeadingMarker = marker
+        };
     }
 
     private static bool IsDiscourseMarker(Token token) =>

@@ -78,14 +78,16 @@ public sealed class TokenCursor
     public static bool IsPronounContraction(Token token)
     {
         if (token.Kind is not (TokenKind.Word or TokenKind.UnknownWord)) return false;
-        var text = token.Text.Replace('\u2019', '\'');
+        var text = NormalizeApostrophes(token.Text);
         var apostrophe = text.IndexOf('\'');
         return apostrophe > 0 && ContractedPronouns.Contains(text[..apostrophe]) &&
             text[(apostrophe + 1)..].ToLowerInvariant() is "s" or "m" or "re" or "ve" or "ll" or "d";
     }
 
     public static bool IsNegatedAuxiliary(Token token) =>
-        token.Kind is TokenKind.Word or TokenKind.UnknownWord && NegativeAuxiliaries.Contains(token.Text.Replace('\u2019', '\''));
+        token.Kind is TokenKind.Word or TokenKind.UnknownWord && NegativeAuxiliaries.Contains(NormalizeApostrophes(token.Text));
+
+    internal static string NormalizeApostrophes(string text) => text.Replace('\u2019', '\'').Replace('\u02bc', '\'');
 
     private static bool ContractionHasKind(Token token, WordKind kind) =>
         token.Words.Count == 0 &&

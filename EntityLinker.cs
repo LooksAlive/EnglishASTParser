@@ -33,7 +33,7 @@ public static class EntityLinker
         return document with { Entities = mentions };
     }
 
-    private static string SurfaceKey(EntityExpressionNode mention, bool skipArticle)
+    internal static string SurfaceKey(EntityExpressionNode mention, bool skipArticle)
     {
         var tokens = mention.Tokens.Where(token => token.Kind is not (TokenKind.Whitespace or TokenKind.Formatting));
         if (skipArticle) tokens = tokens.Skip(1);

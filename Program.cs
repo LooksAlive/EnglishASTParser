@@ -1,6 +1,7 @@
 ﻿using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Data.Sqlite;
 
 namespace HIVE;
 
@@ -13,6 +14,13 @@ partial class Program
 
         try
         {
+            if (args.Length == 2 && args[0] == "--database-list")
+            {
+                using var existingStore = new DocumentStore(args[1], create: false);
+                foreach (var stored in existingStore.Documents())
+                    Console.WriteLine($"{stored.Id}\t{stored.Source}\t{stored.SentenceCount} sentences\t{stored.EntityCount} entities");
+                return 0;
+            }
             string? inputPath = null;
             string? reportPath = null;
             string? inputText = null;
@@ -27,6 +35,8 @@ partial class Program
             string? benchmarkPath = null;
             string? analysisPath = null;
             string? overviewPath = null;
+            string? databasePath = null;
+            string? sourceId = null;
             var jsonPath = "results.json";
             var jsonOptions = new AstJsonOptions();
             for (var i = 0; i < args.Length; i++)
@@ -63,10 +73,14 @@ partial class Program
                     jsonOptions = jsonOptions with { IncludeWords = true };
                 else if (args[i] == "--json-locations")
                     jsonOptions = jsonOptions with { IncludeLocations = true };
+                else if (args[i] == "--database" && databasePath is null && i + 1 < args.Length)
+                    databasePath = args[++i];
+                else if (args[i] == "--source-id" && sourceId is null && i + 1 < args.Length)
+                    sourceId = args[++i];
                 else if (args[i] == "--verbose-diagnostics")
                     verboseDiagnostics = true;
                 else
-                    throw new ArgumentException("Usage: HIVE [--input <file> | --text <text> | --rmd <directory> | --corpus <directory>] [--limit <count>] [--analysis-limit <count>] [--analysis-out <new-json-file>] [--analysis-overview-out <new-json-file>] [--benchmark <file>] [--wordnet-raw | --wordnet-rebuild] [--wordnet-cache <file>] [--report <new-json-file>] [--json-out <file>] [--json-words] [--json-locations] [--verbose-diagnostics]");
+                    throw new ArgumentException("Usage: HIVE [--input <file> | --text <text> | --rmd <directory> | --corpus <directory>] [--database <file> [--source-id <id>]] [--limit <count>] [--analysis-limit <count>] [--analysis-out <new-json-file>] [--analysis-overview-out <new-json-file>] [--benchmark <file>] [--wordnet-raw | --wordnet-rebuild] [--wordnet-cache <file>] [--report <new-json-file>] [--json-out <file>] [--json-words] [--json-locations] [--verbose-diagnostics]; or HIVE --database-list <file>");
             }
 
             if ((inputText is not null ? 1 : 0) + (inputPath is not null ? 1 : 0) + (rmdDirectory is not null ? 1 : 0) + (corpusDirectory is not null ? 1 : 0) > 1 ||
@@ -74,6 +88,9 @@ partial class Program
                 throw new ArgumentException("Choose one input mode; --limit requires --rmd or --corpus.");
             if (rawWordNet && (rebuildWordNet || wordNetCachePath is not null))
                 throw new ArgumentException("--wordnet-raw cannot be combined with cache options.");
+            if (sourceId is not null && (databasePath is null || inputText is null) ||
+                databasePath is not null && inputText is not null && string.IsNullOrWhiteSpace(sourceId))
+                throw new ArgumentException("--source-id is required with --database and --text, and is only valid in that mode.");
             var documentMode = rmdDirectory is not null || corpusDirectory is not null;
             var documents = corpusDirectory is not null ? FindCorpusFiles(corpusDirectory, limit).Select(path => new SourceDocument("", path)).ToArray()
                 : rmdDirectory is not null ? FindRmdFiles(rmdDirectory, limit).Select(path => new SourceDocument("", path)).ToArray()
@@ -111,6 +128,18 @@ partial class Program
                 throw new ArgumentException("The post-analysis overview must be a new file distinct from other outputs.");
 
             var wordNetPath = Path.Combine(AppContext.BaseDirectory, "english-wordnet-2025", "oewn2025");
+            if (databasePath is not null)
+            {
+                var storePath = Path.GetFullPath(databasePath);
+                var reservedPaths = new[] { storePath, storePath + "-wal", storePath + "-shm", storePath + "-journal" };
+                var cachePath = rawWordNet ? null : wordNetCachePath ?? Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HIVE", "wordnet-cache.bin");
+                var otherPaths = new[] { jsonPath, reportPath, analysisPath, overviewPath, inputPath, cachePath, benchmarkPath }
+                    .Concat(documentMode ? documents.Select(document => document.Reference) : []);
+                if (otherPaths.Where(path => path is not null).Any(path =>
+                    reservedPaths.Any(reserved => string.Equals(Path.GetFullPath(path!), reserved, pathComparison))))
+                    throw new ArgumentException("The database and its sidecars must differ from all input, output, benchmark, and cache paths.");
+            }
             WordNetDatabase database;
             if (rawWordNet)
             {
@@ -150,6 +179,7 @@ partial class Program
             var results = new JsonArray();
             var analyzer = new CorpusAnalyzer();
             var diagnosticCounts = new Dictionary<(string Stage, string Severity, string Code), int>();
+            using var store = databasePath is null ? null : new DocumentStore(databasePath);
 
             foreach (var document in documents)
             {
@@ -158,6 +188,16 @@ partial class Program
                     var source = documentMode ? DocumentReader.Read(document.Reference!) : document;
                     var tokenization = markdownTokenizer.Tokenize(source.Text);
                     var result = parser.Parse(tokenization);
+                    if (store is not null)
+                    {
+                        var identity = sourceId ?? (documentMode || inputPath is not null
+                            ? Path.GetFullPath(source.Reference!) : source.Reference!);
+                        var isFile = documentMode || inputPath is not null;
+                        var key = isFile ? "file:" + (OperatingSystem.IsWindows() ? identity.ToUpperInvariant() : identity)
+                            : sourceId is not null ? "text:" + identity : "list:" + identity;
+                        var imported = store.Import(identity, result, key);
+                        Console.WriteLine($"Database: {(imported ? "imported" : "skipped existing")} {identity}");
+                    }
                     var sentences = result.Sentences.ToArray();
                     var unmapped = DocumentCoverage.Unmapped(result);
                     var unparsedBlocks = DocumentCoverage.UnparsedBlocks(result);
@@ -291,7 +331,7 @@ partial class Program
             return 0;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
-            or FormatException or DecoderFallbackException or JsonException or ArgumentException or NotSupportedException)
+            or FormatException or DecoderFallbackException or JsonException or ArgumentException or NotSupportedException or SqliteException)
         {
             Console.Error.WriteLine($"Cannot process input: {exception.Message}");
             return 1;

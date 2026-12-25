@@ -91,6 +91,31 @@ requires a **new** file; existing files are never overwritten. Reports can
 contain source paths and input excerpts, so choose the destination accordingly.
 No report is written unless requested.
 
+### Local document store
+
+Import documents into one local SQLite database explicitly:
+
+```powershell
+dotnet run --project .\HIVE.csproj -- --input .\document.md --database .\.local\documents.sqlite
+dotnet run --project .\HIVE.csproj -- --corpus .\datasets\archive --database .\.local\documents.sqlite
+dotnet run --project .\HIVE.csproj -- --text "Alice reads." --source-id example-1 --database .\.local\documents.sqlite
+dotnet run --project .\HIVE.csproj -- --database-list .\.local\documents.sqlite
+```
+
+The `.local` directory is Git-ignored; other database paths must be protected separately.
+The store is not encrypted and contains input-derived text and source paths, so keep it private. Files are identified
+by their absolute path, and text input requires an explicit stable `--source-id`. A repeated
+source is skipped, even if its contents changed; use a different source identity for a new version.
+The default sentence list uses its file path and entry index as source identities.
+
+Each import is transactional and stores the parsed document text, compact AST JSON with UTF-16
+locations and tokens, plus sentence and entity indexes. For converted HTML or LaTeX, the stored
+text and offsets refer to the converted Markdown, not the original file. The store is versioned;
+unrecognized databases are rejected. `DocumentStore.FindCandidates` finds equal normalized entity
+surfaces in other documents, excluding pronouns. These are tentative matches, not established
+identities, and candidate nodes from unparsed text are not indexed as confirmed mentions.
+The database contains output data, not a deserializable AST API.
+
 Markdown and R Markdown are retained as supplied; plain text is treated as Markdown.
 R chunks and inline R code remain opaque and are never executed. Tables or math produced
 only by running R, knitr, or external tools are therefore not available until rendered into

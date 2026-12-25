@@ -76,7 +76,7 @@ internal static class VerbAnalyzer
         if (token.Words.FirstOrDefault(word => word.Kind == WordKind.Verb) is { } verb)
             return verb.Lemma.ToLowerInvariant();
 
-        var text = token.Text.ToLowerInvariant().Replace('\u2019', '\'');
+        var text = TokenCursor.NormalizeApostrophes(token.Text).ToLowerInvariant();
         if (TokenCursor.IsPronounContraction(token))
             return text[(text.IndexOf('\'') + 1)..] switch
             {
@@ -107,7 +107,7 @@ internal static class VerbAnalyzer
     // Irregular past tense and participles are recognised as "not the lemma, not -s, not -ing".
     private static bool IsPastForm(Token token, string lemma)
     {
-        var text = token.Text.ToLowerInvariant().Replace('\u2019', '\'');
+        var text = TokenCursor.NormalizeApostrophes(token.Text).ToLowerInvariant();
         if (PastForms.Contains(text))
             return true;
         if (PresentForms.Contains(text) || text == lemma || text.EndsWith("ing") || text.EndsWith("s") || text.Contains('\''))
