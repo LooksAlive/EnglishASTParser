@@ -31,15 +31,21 @@ internal sealed record SentenceAnalysis(SentenceTokenRegion Region, SentencePars
         while (lastContent >= scan && tokens[lastContent].Kind is not (TokenKind.Word or TokenKind.UnknownWord or TokenKind.Number)) lastContent--;
         var boundaries = new List<int>();
         var depth = 0;
-        var quoted = false;
-        for (; scan < lastContent; scan++)
+        string? closingQuote = null;
+        for (var index = 0; index < lastContent; index++)
         {
-            var token = tokens[scan];
+            var token = tokens[index];
             if (token.Kind == TokenKind.Opaque) continue;
-            if (token.Text is "\"" or "\u201c" or "\u201d") quoted = !quoted;
-            else if (!quoted && token.Text is "(" or "[" or "{") depth++;
-            else if (!quoted && token.Text is ")" or "]" or "}") depth = Math.Max(0, depth - 1);
-            else if (!quoted && depth == 0 && token.Text == ";") boundaries.Add(scan);
+            if (token.Text is "\"" or "\u201c" or "\u201d" && !TokenCursor.IsEscaped(tokens, index))
+            {
+                if (closingQuote is null && token.Text != "\u201d")
+                    closingQuote = token.Text == "\u201c" ? "\u201d" : "\"";
+                else if (token.Text == closingQuote)
+                    closingQuote = null;
+            }
+            else if (closingQuote is null && token.Text is "(" or "[" or "{") depth++;
+            else if (closingQuote is null && token.Text is ")" or "]" or "}") depth = Math.Max(0, depth - 1);
+            else if (closingQuote is null && depth == 0 && index >= scan && token.Text == ";") boundaries.Add(index);
         }
         if (boundaries.Count == 0) return (remainder, []);
         var first = new Location(remainder.Start, tokens[boundaries[0]].Location.End - remainder.Start);

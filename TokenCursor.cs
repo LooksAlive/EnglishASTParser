@@ -114,6 +114,15 @@ public sealed class TokenCursor
         token.Kind == TokenKind.Punctuation &&
         token.Text is "." or "..." or "!" or "?" or "\"" or "'" or "\u2019" or "\u201d" or ")" or "]" or "}";
 
+    internal static bool IsEscaped(IReadOnlyList<Token> tokens, int index)
+    {
+        var count = 0;
+        for (var previous = index - 1; previous >= 0 &&
+            tokens[previous].Location.End == tokens[previous + 1].Location.Start && tokens[previous].Text == "\\"; previous--)
+            count++;
+        return count % 2 != 0;
+    }
+
     private static bool IsSkipped(Token token) =>
         token.Kind is TokenKind.Whitespace or TokenKind.Formatting || IsCitation(token) ||
         (token.Kind is TokenKind.Punctuation or TokenKind.Symbol &&

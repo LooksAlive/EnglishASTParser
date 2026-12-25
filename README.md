@@ -241,9 +241,12 @@ contains `over` and the entity expression `the quiet lake`.
 
 Entity expressions contain the source tokens, head, determiners, descriptors and nested modifiers.
 They are not classified as people, places or objects, and pronouns are not resolved. `DocumentNode.Entities`
-is an index of word-headed mentions, including those in lists and tables. Repeated non-indefinite
-surface forms may contain direct `CandidateAntecedents` references to earlier mentions; these are
-heuristic suggestions, not confirmed identities. JSON uses mention IDs to avoid cycles. Action
+is an index of word-headed mentions, including those in recovered clauses, lists and tables.
+Repeated non-indefinite surface forms may contain direct `CandidateAntecedents` references to earlier
+mentions. A definite article may also match an earlier indefinite article when the remaining phrase
+and its modifiers match. Indefinite mentions do not themselves claim antecedents; pronouns remain
+unresolved. At most eight earlier mentions are retained per surface form. These links are heuristic
+suggestions, not confirmed identities. JSON uses mention IDs to avoid cycles. Action
 expressions preserve their verb tokens and inferred tense, aspect, negation, modality and voice.
 Subordinate and coordinated actions are nested; a coordination that shares its subject marks that
 fact rather than fabricating a second occurrence. Fragments have a `FragmentExpressionNode`.
@@ -324,7 +327,9 @@ can overlap, for example in contractions or nested modifiers; use document token
 - `UnparsedTextNode` is a UTF-16 source range, not a second copy of the input. When a sentence has
 	a recognizable initial clause followed by unsupported text, the sentence contains the action
 	followed by an unparsed continuation. Recovery can continue at a top-level semicolon, retaining
-	later parsed clauses as well as the unparsed range. `Understood` remains false and the diagnostic
+	later parsed clauses as well as the unparsed range. Semicolons inside quotations or balanced groups
+	are not recovery boundaries, including when a quotation starts before the unparsed range.
+	`Understood` remains false and the diagnostic
 	remains present. `Status` distinguishes `Understood`, `Partial`, and `Unparsed`; analysis is heuristic.
 - `AssociationNode` links a recognized URL or Markdown link to a same-line description after a
 	spaced dash or colon. It preserves the separator and description tokens without fetching the URL.
@@ -406,8 +411,10 @@ a verb (optionally with auxiliaries), an optional noun phrase object,
 prepositional phrases, and a nested `because` clause. Capitalized words can also act as noun heads when their
 lexical matches do not include a determiner, verb, preposition, or conjunction;
 unknown words still produce an unknown-word diagnostic. The parser chooses the
-first eligible verb after a subject head and retains lexical alternatives on each
-token; this is a heuristic, not reliable disambiguation. Prepositional phrases
+first eligible verb after a subject head, with limited lookahead for adjective-noun
+subjects such as "the red bird sings", and retains lexical alternatives on each
+token; when both following words can be nouns or verbs, that lookahead may compare
+the candidate head's WordNet noun and verb sense counts. This is a heuristic, not reliable disambiguation. Prepositional phrases
 are recorded at clause level without claiming whether they modify a verb or noun.
 Some inverted questions, phrase coordinations and source-backed Markdown emphasis are recognized; other
 unsupported structures may not be parsed as clauses. An unsupported sentence

@@ -583,7 +583,7 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
             var inferred = (!hasHead || allowUnknownHead || subjectRun) &&
                 CanInferUnknownNominal(token, hasDeterminer || allowUnknownHead || subjectRun, stopAtVerb, LookAhead(offset + 1));
             if (!TokenCursor.IsNominal(token) && !modifierAdverb && !inferred) break;
-            hasHead |= IsNounPhraseHead(token) || inferred;
+            hasHead |= IsNounPhraseHead(token) && !IsPrenominalAdjective(offset, stopAtVerb) || inferred;
             hasDeterminer |= TokenCursor.HasKind(token, WordKind.Determiner);
             afterNoun = (TokenCursor.HasKind(token, WordKind.Noun) || TokenCursor.HasKind(token, WordKind.Pronoun)) &&
                         !TokenCursor.HasKind(token, WordKind.Determiner) && !TokenCursor.HasKind(token, WordKind.Verb) &&
@@ -626,7 +626,7 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
             if ((stopAtVerb && hasHead && TokenCursor.HasKind(token, WordKind.Verb)) ||
                 TokenCursor.IsNominalBoundary(token) || !(TokenCursor.IsNominal(token) || IsModifierAdverb(token) || inferred))
                 break;
-            hasHead |= IsNounPhraseHead(token) || inferred;
+            hasHead |= IsNounPhraseHead(token) && !IsPrenominalAdjective(0, stopAtVerb) || inferred;
             hasDeterminer |= TokenCursor.HasKind(token, WordKind.Determiner);
             afterNoun = (TokenCursor.HasKind(token, WordKind.Noun) || TokenCursor.HasKind(token, WordKind.Pronoun)) &&
                         !TokenCursor.HasKind(token, WordKind.Determiner) && !TokenCursor.HasKind(token, WordKind.Verb) &&
@@ -669,6 +669,14 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
     private bool IsModifierAdverb(Token token) =>
         TokenCursor.HasKind(token, WordKind.Adverb) && _cursor.PeekNext() is { } next &&
         TokenCursor.HasKind(next, WordKind.Adjective);
+
+    private bool IsPrenominalAdjective(int offset, bool stopAtVerb) =>
+        stopAtVerb && LookAhead(offset) is { } adjective && TokenCursor.HasKind(adjective, WordKind.Adjective) &&
+        LookAhead(offset + 1) is { } noun && TokenCursor.HasKind(noun, WordKind.Noun) &&
+        LookAhead(offset + 2) is { } verb && TokenCursor.HasKind(verb, WordKind.Verb) &&
+        (!TokenCursor.IsNominalHead(verb) ||
+         noun.Words.Where(word => word.Kind == WordKind.Noun).Max(word => word.Entry?.Synsets.Count ?? 0) >
+         noun.Words.Where(word => word.Kind == WordKind.Verb).Select(word => word.Entry?.Synsets.Count ?? 0).DefaultIfEmpty().Max());
 
     private static bool IsNounPhraseHead(Token token) => TokenCursor.IsNominalHead(token) &&
         !(TokenCursor.HasKind(token, WordKind.Determiner) && token.Text.ToLowerInvariant() is "a" or "an" or "the");

@@ -19,17 +19,31 @@ public static class EntityLinker
             var mention = mentions[index];
             mention.MentionId = index + 1;
             mention.CandidateAntecedents = [];
-            if (mention.Head is null || TokenCursor.HasKind(mention.Head, WordKind.Pronoun) ||
-                mention.Determiners.Any(token => token.Text.Equals("a", StringComparison.OrdinalIgnoreCase) ||
-                    token.Text.Equals("an", StringComparison.OrdinalIgnoreCase) || token.Text.Equals("another", StringComparison.OrdinalIgnoreCase)))
+            if (mention.Head is null || TokenCursor.HasKind(mention.Head, WordKind.Pronoun))
                 continue;
-            var key = string.Join(" ", mention.Tokens.Where(token => token.Kind != TokenKind.Whitespace).Select(token => token.Text))
-                .Normalize(NormalizationForm.FormC);
+            var initial = mention.Tokens.FirstOrDefault(token => token.Kind is not (TokenKind.Whitespace or TokenKind.Formatting));
+            var article = initial is not null && initial.Text.ToLowerInvariant() is "a" or "an" or "another" or "the";
+            var indefinite = initial is not null && initial.Text.ToLowerInvariant() is "a" or "an" or "another";
+            var key = (article ? "article:" : "exact:") + SurfaceKey(mention, article);
             if (!previous.TryGetValue(key, out var candidates)) previous[key] = candidates = [];
-            mention.CandidateAntecedents = candidates.ToArray();
+            if (!indefinite) mention.CandidateAntecedents = candidates.ToArray();
             candidates.Add(mention);
             if (candidates.Count > MaxCandidates) candidates.RemoveAt(0);
         }
         return document with { Entities = mentions };
+    }
+
+    private static string SurfaceKey(EntityExpressionNode mention, bool skipArticle)
+    {
+        var tokens = mention.Tokens.Where(token => token.Kind is not (TokenKind.Whitespace or TokenKind.Formatting));
+        if (skipArticle) tokens = tokens.Skip(1);
+        var key = new StringBuilder(string.Join("\u001f", tokens.Select(token => token.Text)));
+        foreach (var modifier in mention.Modifiers)
+        {
+            key.Append('\u001e').Append(modifier.Conjunction?.Text).Append('\u001f')
+                .Append(modifier.LeadingMarker?.Text).Append('\u001f').Append(modifier.Preposition.Text)
+                .Append('\u001f').Append(SurfaceKey(modifier.Object, false));
+        }
+        return key.ToString().Normalize(NormalizationForm.FormC);
     }
 }

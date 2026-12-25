@@ -101,7 +101,7 @@ public static class LiteralParser
                 opening = null;
                 continue;
             }
-            if (token.Text is not ("\"" or "\u201c" or "\u201d") || Escaped(tokens, index)) continue;
+            if (token.Text is not ("\"" or "\u201c" or "\u201d") || TokenCursor.IsEscaped(tokens, index)) continue;
             if (opening is null)
             {
                 if (token.Text == "\u201d") continue;
@@ -117,14 +117,6 @@ public static class LiteralParser
             else if (token.Text == "\u201c") opening = null;
         }
         return result;
-    }
-
-    private static bool Escaped(IReadOnlyList<Token> tokens, int index)
-    {
-        var count = 0;
-        for (var previous = index - 1; previous >= 0 && Adjacent(tokens, previous, previous + 1) && tokens[previous].Text == "\\"; previous--)
-            count++;
-        return count % 2 != 0;
     }
 
     private static bool TryIdentifier(IReadOnlyList<Token> tokens, int start, out IdentifierLiteralNode? identifier, out int end)
