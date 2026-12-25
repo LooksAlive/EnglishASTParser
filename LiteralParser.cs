@@ -4,6 +4,17 @@ namespace HIVE;
 
 public static class LiteralParser
 {
+    internal static DataValueNode? StandaloneData(IReadOnlyList<Token> tokens, IReadOnlyList<LiteralNode> literals)
+    {
+        var significant = tokens.Where(token => token.Kind is not (TokenKind.Whitespace or TokenKind.Formatting)).ToArray();
+        if (significant.Length == 0) return null;
+        var first = significant[0].Location.Start;
+        var end = significant[^1].Location.End;
+        var value = literals.FirstOrDefault(literal => literal is not QuotedTextLiteralNode &&
+            literal.Location.Start == first && literal.Location.End == end);
+        return value is null ? null : new DataValueNode(value.Location, value);
+    }
+
     private static readonly string[] DateFormats =
     [
         "yyyy-M-d", "yyyy/M/d", "M/d/yyyy", "d/M/yyyy", "MMMM d, yyyy", "MMM d, yyyy",

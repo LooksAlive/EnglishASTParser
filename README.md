@@ -59,6 +59,10 @@ Sequences do not cross punctuation or sentence boundaries. Spelling clusters are
 similarity hints among frequent observed unknowns, not corrections or proof of a shared meaning.
 Patterns and document coverage are heuristics, not correctness measurements. The console limits
 each ranked list; the programmatic `CorpusAnalyzer.Complete` limit can be adjusted.
+Standalone numbers, identifiers, dates, times, percentages, temperatures and supported ranges
+are also exposed as sentence `data` values and counted separately from grammar status. Ambiguous
+dates (including dates in ranges) are flagged; recognizing a value does not make its sentence
+grammatically understood. Mixed prose and quoted text are not classified as standalone data.
 It also reports recurring three- and four-token lexical-category sequences, including separate
 views of unparsed spans and quotations. Labels such as `Noun|Verb` are possible lexical classes,
 not contextually resolved roles. Opaque and nonlinguistic symbol tokens break these sequences.
@@ -89,9 +93,11 @@ For a small hand-labeled correctness check, add:
 dotnet run --project .\HIVE.csproj -- --corpus .\datasets\archive --limit 5 --benchmark .\datasets\benchmarks\grammar.json
 ```
 
-The benchmark compares status, subject, action and direct object on 19 curated examples, including
-list and table content. A match does not establish that the entire AST is correct. The examples are
-small and not an independent or representative accuracy evaluation.
+The benchmark compares status, subject, action and direct object on 26 curated examples, including
+headings, lists, tables and malformed input. Some cases also check data classification, date
+ambiguity, retained unparsed text, introductory infinitives and indexed entities. A match does not
+establish that the entire AST is correct. The examples are small and not an independent or
+representative accuracy evaluation.
 
 To read a file instead and optionally write diagnostics:
 

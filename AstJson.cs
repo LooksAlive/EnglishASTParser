@@ -68,6 +68,7 @@ public sealed class AstJson
         };
         if (_options.IncludeWords) json["tokens"] = Array(sentence.Tokens, ConvertToken);
         AddItems(json, "literals", sentence.Literals);
+        if (sentence.Data is not null) json["data"] = ConvertNode(sentence.Data);
         AddItems(json, "inlines", sentence.Inlines);
         AddItems(json, "associations", sentence.Associations);
         AddItems(json, "groups", sentence.Groups);
@@ -79,6 +80,11 @@ public sealed class AstJson
         var json = new JsonObject();
         switch (node)
         {
+            case DataValueNode data:
+                json["type"] = "DataValue";
+                json["value"] = ConvertNode(data.Value);
+                json["ambiguous"] = data.IsAmbiguous;
+                break;
             case GroupNode group:
                 json["type"] = "Group";
                 json["text"] = group.Text;
@@ -363,6 +369,7 @@ public sealed class AstJson
                 json["text"] = TokenText.Visible(adverbial.Tokens);
                 if (adverbial.Phrase is not null) json["phrase"] = ConvertNode(adverbial.Phrase);
                 if (adverbial.Clause is not null) json["clause"] = ConvertNode(adverbial.Clause);
+                if (adverbial.Infinitive is not null) json["infinitive"] = ConvertNode(adverbial.Infinitive);
                 break;
             case InfinitiveExpressionNode infinitive:
                 json["type"] = "InfinitiveExpression";

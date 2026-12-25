@@ -775,8 +775,32 @@ public sealed class PipelineTests
         var path = Path.Combine(AppContext.BaseDirectory, "datasets", "benchmarks", "grammar.json");
         var cases = CorrectnessBenchmark.Read(path);
         var result = CorrectnessBenchmark.Evaluate(cases, Tokenizer.Value);
-        Assert.Equal(19, cases.Count);
+        Assert.Equal(26, cases.Count);
         Assert.True(result.Matches == cases.Count, string.Join(" | ", result.Cases.SelectMany(item => item.Differences)));
+    }
+
+    [Fact]
+    public void GrammarBenchmarkDetectsIncorrectDataAndEntityExpectations()
+    {
+        var cases = new[]
+        {
+            new GrammarExpectation("CO-1", SentenceParseStatus.Partial, null, null, null,
+                HasData: false, DataKind: "DateLiteralNode", AmbiguousData: true, Entity: "missing")
+        };
+        var result = Assert.Single(CorrectnessBenchmark.Evaluate(cases, Tokenizer.Value).Cases);
+        Assert.False(result.Matches);
+        Assert.Equal(4, result.Differences.Count);
+    }
+
+    [Fact]
+    public void GrammarBenchmarkDoesNotAttributeAnotherSentenceEntityToTarget()
+    {
+        var expectation = new GrammarExpectation("- Birds fly.\n- Cats sleep.\n",
+            SentenceParseStatus.Understood, "Birds", "fly", null,
+            Markdown: true, TargetSentence: "Birds fly.", Entity: "Cats");
+        var result = Assert.Single(CorrectnessBenchmark.Evaluate([expectation], Tokenizer.Value).Cases);
+        Assert.False(result.Matches);
+        Assert.Single(result.Differences);
     }
 
     [Fact]
@@ -1283,6 +1307,53 @@ public sealed class PipelineTests
     {
         var document = ParseDocument("To the garden.");
         Assert.DoesNotContain(document.Sentences.SelectMany(sentence => sentence.Nodes), node => node is InfinitiveExpressionNode);
+    }
+
+    [Theory]
+    [InlineData("To help the students, she reads.", "help", "the students", "she", "reads")]
+    [InlineData("To see the birds, he walks.", "see", "the birds", "he", "walks")]
+    public void InfinitiveLeadInRetainsStructureAndEntities(string text, string verb, string obj, string subject, string action)
+    {
+        var document = ParseDocument(text);
+        var sentence = Assert.Single(document.Sentences);
+        Assert.Equal(SentenceParseStatus.Understood, sentence.Status);
+        var statement = Assert.IsType<ActionStatementNode>(Assert.Single(sentence.Nodes));
+        Assert.Equal(subject, statement.Subject?.Text);
+        Assert.Equal(action, statement.Action.Text);
+        var infinitive = Assert.Single(statement.LeadIns).Infinitive;
+        Assert.NotNull(infinitive);
+        Assert.Equal(verb, infinitive.Action.Text);
+        Assert.Equal(obj, infinitive.Object?.Text);
+        Assert.Contains(document.Entities, entity => entity.Text == obj);
+        using var json = JsonDocument.Parse(AstJson.Serialize(document));
+        Assert.Contains("\"infinitive\"", json.RootElement.GetRawText());
+    }
+
+    [Theory]
+    [InlineData("To helped the students, she reads.")]
+    [InlineData("To help @, she reads.")]
+    public void InvalidInfinitiveLeadInIsNotPromoted(string text)
+    {
+        var sentence = Assert.Single(ParseDocument(text).Sentences);
+        Assert.NotEqual(SentenceParseStatus.Understood, sentence.Status);
+    }
+
+    [Fact]
+    public void InfinitiveLeadInKeepsCompoundPrepositionAndItsEntity()
+    {
+        const string text = "To come out of this situation, birds fly.";
+        var document = ParseDocument(text);
+        var sentence = Assert.Single(document.Sentences);
+        Assert.Equal(SentenceParseStatus.Understood, sentence.Status);
+        var statement = Assert.IsType<ActionStatementNode>(Assert.Single(sentence.Nodes));
+        var infinitive = Assert.Single(statement.LeadIns).Infinitive;
+        Assert.NotNull(infinitive);
+        Assert.Equal("come", infinitive.Action.Text);
+        var modifier = Assert.Single(infinitive.Modifiers);
+        Assert.Equal("out", modifier.LeadingMarker?.Text);
+        Assert.Equal("of", modifier.Preposition.Text);
+        Assert.Equal("this situation", modifier.Object.Text);
+        Assert.Contains(document.Entities, entity => entity.Text == "this situation");
     }
 
     [Fact]
@@ -1978,6 +2049,53 @@ public sealed class PipelineTests
         Assert.Equal(42m, number.Value);
         Assert.Equal("42", text.Substring(number.Location.Start, number.Location.Length));
         Assert.Equal(text, string.Concat(document.Tokens.Select(token => token.Text)));
+    }
+
+    [Theory]
+    [InlineData("CO-1", typeof(IdentifierLiteralNode), false)]
+    [InlineData("10%", typeof(PercentageLiteralNode), false)]
+    [InlineData("10:30 AM", typeof(TimeLiteralNode), false)]
+    [InlineData("03/04/2022", typeof(DateLiteralNode), true)]
+    [InlineData("03/04/2022 to 05/06/2022", typeof(LiteralRangeNode), true)]
+    [InlineData("15/12/2022 to 20/12/2022", typeof(LiteralRangeNode), false)]
+    public void StandaloneLiteralsHaveSeparateDataCoverage(string text, Type literalType, bool ambiguous)
+    {
+        var document = ParseDocument(text);
+        var sentence = Assert.Single(document.Sentences);
+        var data = Assert.IsType<DataValueNode>(sentence.Data);
+        Assert.IsType(literalType, data.Value);
+        Assert.Equal(ambiguous, data.IsAmbiguous);
+        Assert.Equal(text, data.Value.Text);
+        Assert.Equal(text, document.Text.Substring(data.Location.Start, data.Location.Length));
+        var analyzer = new CorpusAnalyzer();
+        analyzer.Observe(document);
+        Assert.Equal(1, analyzer.Complete().DataValues);
+        Assert.Equal(ambiguous ? 1 : 0, analyzer.Complete().AmbiguousDataValues);
+        using var json = JsonDocument.Parse(AstJson.Serialize(document));
+        var serialized = json.RootElement.GetProperty("contents")[0].GetProperty("sentences")[0];
+        Assert.Equal("DataValue", serialized.GetProperty("data").GetProperty("type").GetString());
+        Assert.Equal(ambiguous, serialized.GetProperty("data").GetProperty("ambiguous").GetBoolean());
+        Assert.Equal(sentence.Status.ToString(), serialized.GetProperty("status").GetString());
+    }
+
+    [Theory]
+    [InlineData("CO-1 and other items")]
+    [InlineData("10% of students")]
+    [InlineData("\"Birds fly.\"")]
+    public void MixedProseAndQuotedTextAreNotStandaloneData(string text)
+    {
+        Assert.Null(Assert.Single(ParseDocument(text).Sentences).Data);
+    }
+
+    [Fact]
+    public void FormattedStandaloneDataRetainsItsSource()
+    {
+        const string text = "| Value |\n| --- |\n| **CO-1** |\n";
+        var document = new HIVE.Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var table = Assert.IsType<TableBlockNode>(Assert.Single(document.Contents));
+        var data = Assert.IsType<DataValueNode>(Assert.Single(Assert.Single(Assert.Single(table.Rows).Cells).Sentences).Data);
+        Assert.Equal("CO-1", data.Value.Text);
+        Assert.Equal("CO-1", text.Substring(data.Location.Start, data.Location.Length));
     }
 
     [Theory]

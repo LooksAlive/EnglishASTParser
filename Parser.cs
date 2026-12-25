@@ -404,10 +404,12 @@ public sealed class Parser
             if (recovery.UnparsedLocation is { } unparsed) nodes.Add(BuildUnparsed(unparsed, tokens));
         }
         var groups = ParseGroups(tokens, nodes.OfType<UnparsedTextNode>().ToArray(), groupDepth);
+        var literals = LiteralParser.Parse(tokens);
         return new SentenceNode(location, tokens, nodes, understood && groups.All(group =>
             !group.ScanTruncated && (group.IsCitation || group.Sentences.All(sentence => sentence.Understood))))
         {
-            Literals = LiteralParser.Parse(tokens),
+            Literals = literals,
+            Data = LiteralParser.StandaloneData(tokens, literals),
             Groups = groups
         };
     }
@@ -530,7 +532,7 @@ public sealed class Parser
     private static ActionStatementNode BuildStatement(ClauseNode clause, bool sharesSubject = false)
     {
         var adverbs = clause.LeadIns.Concat(clause.Adjuncts)
-            .Where(adverbial => adverbial.Phrase is null && adverbial.Clause is null)
+            .Where(adverbial => adverbial.Phrase is null && adverbial.Clause is null && adverbial.Infinitive is null)
             .SelectMany(adverbial => adverbial.Tokens).ToArray();
         return new ActionStatementNode(clause.Location,
             sharesSubject || clause.Subject.Tokens.Count == 0 ? null : BuildEntity(clause.Subject),
@@ -605,7 +607,10 @@ public sealed class Parser
 
     private static AdverbialExpressionNode BuildAdverbial(AdverbialNode adverbial) =>
         new(adverbial.Location, adverbial.Tokens, adverbial.Phrase is null ? null : BuildModifier(adverbial.Phrase),
-            adverbial.Clause is null ? null : BuildSubordinate(adverbial.Clause));
+            adverbial.Clause is null ? null : BuildSubordinate(adverbial.Clause))
+        {
+            Infinitive = adverbial.Infinitive is null ? null : BuildInfinitive(adverbial.Infinitive)
+        };
 
     private static SubordinateActionNode BuildSubordinate(SubordinateClauseNode subordinate) =>
         new(subordinate.Location, subordinate.Marker, (SubordinateKind)subordinate.Type, BuildStatement(subordinate.Clause))

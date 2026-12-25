@@ -36,6 +36,8 @@ public sealed record CorpusAnalysis(int Documents, int Tokens, int UnknownTokens
     public IReadOnlyList<PatternSummary> UnparsedBlockAbstractPatterns { get; init; } = [];
     public IReadOnlyList<PatternSummary> UnparsedWildcardPatterns { get; init; } = [];
     public IReadOnlyList<PatternSummary> UnparsedBlockWildcardPatterns { get; init; } = [];
+    public int DataValues { get; init; }
+    public int AmbiguousDataValues { get; init; }
 }
 
 public sealed partial class CorpusAnalyzer
@@ -64,6 +66,8 @@ public sealed partial class CorpusAnalyzer
     private int _partial;
     private int _unparsed;
     private int _entityMentions;
+    private int _dataValues;
+    private int _ambiguousDataValues;
 
     public void Observe(DocumentNode document, string? source = null)
     {
@@ -126,6 +130,11 @@ public sealed partial class CorpusAnalyzer
         var seenUnparsedWildcard = new HashSet<string>(StringComparer.Ordinal);
         foreach (var sentence in document.Sentences)
         {
+            if (sentence.Data is { } data)
+            {
+                _dataValues++;
+                if (data.IsAmbiguous) _ambiguousDataValues++;
+            }
             ObserveLexical(sentence.Tokens, _lexicalPatterns, seenLexical, filteredLocations, source, document.Text,
                 contextRange: sentence.Location);
             var run = new Queue<Token>();
@@ -220,6 +229,8 @@ public sealed partial class CorpusAnalyzer
             _filteredReasons.OrderByDescending(item => item.Value).Select(item => new FrequencySummary(item.Key, item.Value)).ToArray(),
             Summaries(_unknownSequences, limit, minimumPatternOccurrences), Summaries(_unparsedPatterns, limit, minimumPatternOccurrences), Clusters(limit))
         {
+            DataValues = _dataValues,
+            AmbiguousDataValues = _ambiguousDataValues,
             LexicalPatterns = Summaries(_lexicalPatterns, limit, minimumPatternOccurrences),
             UnparsedLexicalPatterns = Summaries(_unparsedLexicalPatterns, limit, minimumPatternOccurrences),
             QuotedLexicalPatterns = Summaries(_lexicalPatterns.Where(item => item.Key.Split(' ').Contains("Quote")), limit, minimumPatternOccurrences),
@@ -447,6 +458,7 @@ public sealed partial class CorpusAnalyzer
             case AdverbialExpressionNode adverbial:
                 if (adverbial.Phrase is not null) ObserveStructure(adverbial.Phrase);
                 if (adverbial.Clause is not null) ObserveStructure(adverbial.Clause);
+                if (adverbial.Infinitive is not null) ObserveStructure(adverbial.Infinitive);
                 break;
         }
     }

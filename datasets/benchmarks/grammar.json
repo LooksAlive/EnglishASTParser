@@ -17,5 +17,12 @@
   { "text": "- **Birds fly.**\n", "markdown": true, "targetSentence": "**Birds fly.**", "status": "Understood", "subject": "Birds", "action": "fly", "object": null },
   { "text": "| Text |\n| --- |\n| *Cats sleep.* |\n", "markdown": true, "targetSentence": "*Cats sleep.*", "status": "Understood", "subject": "Cats", "action": "sleep", "object": null },
   { "text": "She reads while singing.", "status": "Understood", "subject": "She", "action": "reads", "object": null },
-  { "text": "- She reads while singing.\n", "markdown": true, "targetSentence": "She reads while singing.", "status": "Understood", "subject": "She", "action": "reads", "object": null }
+  { "text": "- She reads while singing.\n", "markdown": true, "targetSentence": "She reads while singing.", "status": "Understood", "subject": "She", "action": "reads", "object": null },
+  { "text": "To help the students, she reads.", "status": "Understood", "subject": "she", "action": "reads", "object": null, "leadInAction": "help", "entity": "the students", "hasData": false },
+  { "text": "To come out of this situation, birds fly.", "status": "Understood", "subject": "birds", "action": "fly", "object": null, "leadInAction": "come", "entity": "this situation" },
+  { "text": "# Birds fly.\n", "markdown": true, "status": "Understood", "subject": "Birds", "action": "fly", "object": null, "entity": "Birds" },
+  { "text": "CO-1", "status": "Partial", "subject": null, "action": null, "object": null, "hasData": true, "dataKind": "IdentifierLiteralNode", "ambiguousData": false },
+  { "text": "03/04/2022", "status": "Partial", "subject": null, "action": null, "object": null, "hasData": true, "dataKind": "DateLiteralNode", "ambiguousData": true },
+  { "text": "???", "status": "Unparsed", "subject": null, "action": null, "object": null, "hasData": false, "unparsedText": "???" },
+  { "text": "She reads while @ singing.", "status": "Partial", "subject": "She", "action": "reads", "object": null, "unparsedText": "while @ singing." }
 ]

@@ -125,6 +125,18 @@ public enum TemperatureUnit { Celsius, Fahrenheit, Kelvin }
 public sealed record TemperatureLiteralNode(Location Location, string Text, decimal Value, TemperatureUnit Unit)
     : LiteralNode(Location, Text);
 
+public sealed record DataValueNode(Location Location, LiteralNode Value) : AstNode(Location)
+{
+    public bool IsAmbiguous => Ambiguous(Value);
+
+    private static bool Ambiguous(LiteralNode value) => value switch
+    {
+        DateLiteralNode date => date.Value is null,
+        LiteralRangeNode range => Ambiguous(range.From) || Ambiguous(range.To),
+        _ => false
+    };
+}
+
 public enum SentenceParseStatus { Understood, Partial, Unparsed }
 
 public sealed record SentenceNode(
@@ -136,6 +148,7 @@ public sealed record SentenceNode(
         Nodes.Any(node => node is not UnparsedTextNode) || Associations.Count > 0 || Literals.Count > 0 ||
         Inlines.Any(inline => inline.Math is not null) ? SentenceParseStatus.Partial : SentenceParseStatus.Unparsed;
     public IReadOnlyList<LiteralNode> Literals { get; init; } = [];
+    public DataValueNode? Data { get; init; }
     public IReadOnlyList<InlineNode> Inlines { get; init; } = [];
     public IReadOnlyList<AssociationNode> Associations { get; init; } = [];
     public IReadOnlyList<GroupNode> Groups { get; init; } = [];
@@ -190,7 +203,10 @@ public sealed record PrepositionalModifierNode(Location Location, Token Preposit
     public Token? LeadingMarker { get; init; }
 }
 public sealed record AdverbialExpressionNode(Location Location, IReadOnlyList<Token> Tokens,
-    PrepositionalModifierNode? Phrase, SubordinateActionNode? Clause) : AstNode(Location);
+    PrepositionalModifierNode? Phrase, SubordinateActionNode? Clause) : AstNode(Location)
+{
+    public InfinitiveExpressionNode? Infinitive { get; init; }
+}
 public sealed record InfinitiveExpressionNode(Location Location, Token Marker, ActionExpressionNode Action, EntityExpressionNode? Object,
     IReadOnlyList<PrepositionalModifierNode> Modifiers) : AstNode(Location)
 {

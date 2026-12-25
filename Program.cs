@@ -264,6 +264,7 @@ partial class Program
             Console.WriteLine($"Unmapped tables/math: {unmappedCount}");
             Console.WriteLine($"Unparsed block ranges: {unparsedBlockCount}");
             var analysis = analyzer.Complete(limit: analysisLimit ?? 10);
+            Console.WriteLine($"Standalone structured values: {analysis.DataValues}; ambiguous: {analysis.AmbiguousDataValues} (separate from sentence status)");
             Console.WriteLine($"Analyzed documents: {analysis.Documents}/{documents.Length}, tokens: {analysis.Tokens}, unknown-word tokens: {analysis.UnknownTokens}");
             Console.WriteLine($"Unknown-word analysis: {analysis.UnknownTokens - analysis.FilteredUnknownTokens} retained, {analysis.FilteredUnknownTokens} filtered" +
                 (analysis.FilteredReasons.Count > 0 ? $" ({string.Join(", ", analysis.FilteredReasons.Select(item => $"{item.Value}: {item.Count}"))})" : ""));

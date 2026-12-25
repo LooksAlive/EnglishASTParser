@@ -671,7 +671,17 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
                 !TokenCursor.HasKind(token, WordKind.Noun) && !TokenCursor.HasKind(token, WordKind.Verb) &&
                 !TokenCursor.HasKind(token, WordKind.Determiner) && !TokenCursor.HasKind(token, WordKind.Preposition) &&
                 _cursor.PeekNext() is { } adverbComma && TokenCursor.IsComma(adverbComma);
-            if (IsPureAdverb(token) || commaAdverb || IsDiscourseMarker(token) || IsSubjectFocusLeadIn(token) ||
+            if (token.Text.Equals("to", StringComparison.OrdinalIgnoreCase) &&
+                _cursor.PeekNext() is { } infinitiveVerb && IsBareInfinitiveVerb(infinitiveVerb) && HasCommaAhead())
+            {
+                var infinitive = ParseInfinitive();
+                if (infinitive is not null)
+                    leadIn = new AdverbialNode(infinitive.Location, _cursor.TokensFrom(start), null)
+                    {
+                        Infinitive = infinitive
+                    };
+            }
+            else if (IsPureAdverb(token) || commaAdverb || IsDiscourseMarker(token) || IsSubjectFocusLeadIn(token) ||
                 (TokenCursor.HasKind(token, WordKind.Conjunction) && !IsSubordinator(token) &&
                  token.Text.ToLowerInvariant() is "and" or "but" or "or" or "so" or "yet"))
             {

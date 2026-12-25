@@ -8,7 +8,7 @@ public static class DocumentTraversal
             foreach (var entity in SentenceEntities(sentence)) yield return entity;
     }
 
-    private static IEnumerable<EntityExpressionNode> SentenceEntities(SentenceNode sentence)
+    internal static IEnumerable<EntityExpressionNode> SentenceEntities(SentenceNode sentence)
     {
         foreach (var node in sentence.Nodes)
             foreach (var entity in Entities(node)) yield return entity;
@@ -39,6 +39,8 @@ public static class DocumentTraversal
                 {
                     if (adverbial.Phrase is not null)
                         foreach (var child in Entities(adverbial.Phrase)) yield return child;
+                    if (adverbial.Infinitive is not null)
+                        foreach (var child in Entities(adverbial.Infinitive)) yield return child;
                     if (adverbial.Clause is not null)
                         foreach (var child in Entities(adverbial.Clause.Statement)) yield return child;
                 }
@@ -80,6 +82,8 @@ public static class DocumentTraversal
             case AdverbialExpressionNode adverbial:
                 if (adverbial.Phrase is not null)
                     foreach (var child in Entities(adverbial.Phrase)) yield return child;
+                if (adverbial.Infinitive is not null)
+                    foreach (var child in Entities(adverbial.Infinitive)) yield return child;
                 if (adverbial.Clause is not null)
                     foreach (var child in Entities(adverbial.Clause.Statement)) yield return child;
                 break;

@@ -4,7 +4,8 @@ using System.Text.Json.Serialization;
 namespace HIVE;
 
 public sealed record GrammarExpectation(string Text, SentenceParseStatus Status, string? Subject, string? Action, string? Object,
-    bool Markdown = false, string? TargetSentence = null);
+    bool Markdown = false, string? TargetSentence = null, bool? HasData = null, string? DataKind = null,
+    bool? AmbiguousData = null, string? LeadInAction = null, string? Entity = null, string? UnparsedText = null);
 public sealed record BenchmarkCaseResult(string Text, bool Matches, IReadOnlyList<string> Differences);
 public sealed record BenchmarkResult(IReadOnlyList<BenchmarkCaseResult> Cases)
 {
@@ -50,6 +51,20 @@ public static class CorrectnessBenchmark
                 Check("Subject", expected.Subject, action?.Subject?.Text, differences);
                 Check("Action", expected.Action, action?.Action.Text, differences);
                 Check("Object", expected.Object, action?.Arguments.FirstOrDefault(argument => argument.Role == ArgumentRole.DirectObject)?.Value.Text, differences);
+                if (expected.HasData is { } hasData && hasData != (sentence.Data is not null))
+                    differences.Add($"Data: expected {hasData}, got {sentence.Data is not null}.");
+                if (expected.DataKind is not null)
+                    Check("Data kind", expected.DataKind, sentence.Data?.Value.GetType().Name, differences);
+                if (expected.AmbiguousData is { } ambiguous && sentence.Data?.IsAmbiguous != ambiguous)
+                    differences.Add($"Ambiguous data: expected {ambiguous}, got {sentence.Data?.IsAmbiguous.ToString() ?? "<none>"}.");
+                if (expected.LeadInAction is not null)
+                    Check("Lead-in action", expected.LeadInAction, action?.LeadIns.FirstOrDefault()?.Infinitive?.Action.Text, differences);
+                if (expected.Entity is not null && !DocumentTraversal.SentenceEntities(sentence)
+                    .Any(entity => entity.Text == expected.Entity && document.Entities.Any(indexed => ReferenceEquals(indexed, entity))))
+                    differences.Add($"Expected entity '{expected.Entity}' was not indexed.");
+                if (expected.UnparsedText is not null && !sentence.Nodes.OfType<UnparsedTextNode>().Any(node =>
+                    document.Text[node.Location.Start..node.Location.End].Trim() == expected.UnparsedText))
+                    differences.Add($"Expected unparsed text '{expected.UnparsedText}' was not retained.");
             }
             results.Add(new BenchmarkCaseResult(expected.Text, differences.Count == 0, differences));
         }

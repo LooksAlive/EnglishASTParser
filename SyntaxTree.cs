@@ -35,6 +35,7 @@ public sealed record AdverbialNode(Location Location, IReadOnlyList<Token> Token
     : SyntaxNode(Location)
 {
     public SubordinateClauseNode? Clause { get; init; }
+    public InfinitiveNode? Infinitive { get; init; }
 }
 
 public enum GrammaticalRole
