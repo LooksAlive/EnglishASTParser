@@ -13,7 +13,8 @@ internal static class NounPhraseAnalyzer
             {
                 segments.Add([]);
             }
-            else if (token.Kind == TokenKind.Word && TokenCursor.HasKind(token, WordKind.Conjunction) &&
+            else if (token.Kind is TokenKind.Symbol or TokenKind.Punctuation && token.Text == "&" ||
+                     token.Kind == TokenKind.Word && TokenCursor.HasKind(token, WordKind.Conjunction) &&
                      token.Text.ToLowerInvariant() is "and" or "or" or "but" or "nor")
             {
                 conjunction ??= token;

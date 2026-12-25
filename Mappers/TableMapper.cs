@@ -9,6 +9,8 @@ public sealed record TableCellNode(Location? Location, string Markdown, int Colu
     public IReadOnlyList<MathExpressionNode> Math { get; init; } = [];
     public IReadOnlyList<SentenceNode> Sentences { get; init; } = [];
     public string? UnparsedReason { get; init; }
+    public bool IsEmpty => string.IsNullOrWhiteSpace(Markdown) && Math.Count == 0 &&
+        Sentences.Count == 0 && UnparsedReason is null;
 }
 
 public static class TableMapper

@@ -21,6 +21,7 @@ internal static class AnnotationParser
         }
         foreach (var token in tokens)
         {
+            if (token.Kind == TokenKind.Formatting) continue;
             if (token.Kind == TokenKind.Opaque)
             {
                 ClearUnclosed();

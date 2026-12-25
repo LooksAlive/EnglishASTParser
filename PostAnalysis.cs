@@ -70,9 +70,9 @@ public sealed partial class CorpusAnalyzer
             .OrderBy(group => group.Key)
             .Select(group => new PatternIndex(stream.Name, group.Key, group.Count(), group.Sum(item => (long)item.Count),
                 group.Take(25).ToArray()))).ToArray();
-        return new PostAnalysisResult(1,
-            "No lexical match from the configured matcher; characteristics and spelling neighbors do not establish the cause.",
-            "Contiguous token n-grams in sentence unparsed spans and separately in explicit unparsed blocks; lexical kinds are alternatives, not resolved grammatical roles. A wildcard matches exactly one interior token. Formatting is skipped; line breaks, opaque tokens, filtered artifacts and unrecognized symbols stop windows. Counts and streams can overlap.",
+        return new PostAnalysisResult(2,
+            "No lexical match from the configured matcher and not a supported contraction; characteristics and spelling neighbors do not establish the cause.",
+            "Contiguous token n-grams in sentence unparsed spans and separately in explicit unparsed blocks; lexical and supported contraction kinds are alternatives, not resolved grammatical roles. A wildcard matches exactly one interior token. Example text is bounded source context, not the matched text; location identifies the match and contextLocation identifies the excerpt. Formatting is skipped; line breaks, opaque tokens, filtered artifacts and unrecognized symbols stop windows. Counts and streams can overlap.",
             "Shape and case-insensitive four-character prefix/suffix groups indicate shared surface forms only, not common meaning or morphology.",
             "Observed unknown and known alphabetic words of length 4-32, one insertion/deletion/substitution; at most 8 neighbors per word.",
             ComparisonBucketLimit, truncated.Count, patterns, analysis, insights, groups);

@@ -5,8 +5,16 @@ public static class DocumentTraversal
     public static IEnumerable<EntityExpressionNode> Entities(DocumentNode document)
     {
         foreach (var sentence in document.Sentences)
-            foreach (var node in sentence.Nodes)
-                foreach (var entity in Entities(node)) yield return entity;
+            foreach (var entity in SentenceEntities(sentence)) yield return entity;
+    }
+
+    private static IEnumerable<EntityExpressionNode> SentenceEntities(SentenceNode sentence)
+    {
+        foreach (var node in sentence.Nodes)
+            foreach (var entity in Entities(node)) yield return entity;
+        foreach (var group in sentence.Groups.Where(group => !group.IsTentative))
+            foreach (var nested in group.Sentences)
+                foreach (var entity in SentenceEntities(nested)) yield return entity;
     }
 
     internal static IEnumerable<EntityExpressionNode> Entities(AstNode node)
@@ -36,12 +44,7 @@ public static class DocumentTraversal
                 }
                 foreach (var infinitive in statement.Infinitives)
                 {
-                    if (infinitive.Object is not null)
-                        foreach (var child in Entities(infinitive.Object)) yield return child;
-                    foreach (var modifier in infinitive.Modifiers)
-                        foreach (var child in Entities(modifier)) yield return child;
-                    foreach (var adverbial in infinitive.Adjuncts)
-                        foreach (var child in Entities(adverbial)) yield return child;
+                    foreach (var child in Entities(infinitive)) yield return child;
                 }
                 foreach (var subordinate in statement.Subordinates)
                     foreach (var child in Entities(subordinate.Statement)) yield return child;
@@ -62,6 +65,16 @@ public static class DocumentTraversal
                 foreach (var modifier in infinitive.Modifiers)
                     foreach (var child in Entities(modifier)) yield return child;
                 foreach (var adverbial in infinitive.Adjuncts)
+                    foreach (var child in Entities(adverbial)) yield return child;
+                if (infinitive.BareComplement is { } complement)
+                    foreach (var child in Entities(complement)) yield return child;
+                break;
+            case BareInfinitiveExpressionNode bare:
+                if (bare.Object is not null)
+                    foreach (var child in Entities(bare.Object)) yield return child;
+                foreach (var modifier in bare.Modifiers)
+                    foreach (var child in Entities(modifier)) yield return child;
+                foreach (var adverbial in bare.Adjuncts)
                     foreach (var child in Entities(adverbial)) yield return child;
                 break;
             case AdverbialExpressionNode adverbial:
@@ -90,6 +103,7 @@ public static class DocumentTraversal
             switch (node)
             {
                 case SectionNode section:
+                    foreach (var sentence in section.Heading.Sentences) yield return sentence;
                     foreach (var sentence in Sentences(section.Contents)) yield return sentence;
                     break;
                 case ParagraphNode paragraph:
@@ -99,6 +113,7 @@ public static class DocumentTraversal
                     foreach (var sentence in TableSentences(table)) yield return sentence;
                     break;
                 case OtherBlockNode block:
+                    foreach (var sentence in block.Sentences) yield return sentence;
                     foreach (var item in block.Items)
                         foreach (var sentence in item.Sentences) yield return sentence;
                     foreach (var table in block.Tables)

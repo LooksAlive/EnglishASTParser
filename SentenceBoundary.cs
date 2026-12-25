@@ -120,7 +120,18 @@ internal static class SentenceBoundary
         var next = index + 1;
         while (next < tokens.Count && tokens[next].Kind == TokenKind.Whitespace &&
                !tokens[next].Text.Any(character => character is '\r' or '\n' or '\u0085' or '\u2028' or '\u2029')) next++;
-        return next < tokens.Count && !string.IsNullOrEmpty(tokens[next].Text) && tokens[next].Kind is TokenKind.Word or TokenKind.UnknownWord &&
-            char.IsUpper(tokens[next].Text[0]) && (Titles.Contains(previous) || previous.Length == 1 && char.IsUpper(previous[0]));
+        if (next >= tokens.Count || string.IsNullOrEmpty(tokens[next].Text) ||
+            tokens[next].Kind is not (TokenKind.Word or TokenKind.UnknownWord)) return false;
+        if (Titles.Contains(previous)) return true;
+        if (previous.Length != 1 || !char.IsUpper(previous[0])) return false;
+        var followsInitial = index >= 3 && tokens[index - 2].Text == "." &&
+            tokens[index - 3].Text.Length == 1 && char.IsUpper(tokens[index - 3].Text[0]) &&
+            tokens[index - 3].Location.End == tokens[index - 2].Location.Start &&
+            tokens[index - 2].Location.End == tokens[index - 1].Location.Start;
+        if (!followsInitial) return char.IsUpper(tokens[next].Text[0]);
+        return char.IsLower(tokens[next].Text[0]) ||
+            tokens[next].Text.Length == 1 && char.IsUpper(tokens[next].Text[0]) &&
+            next + 1 < tokens.Count && tokens[next + 1].Text == "." &&
+            tokens[next].Location.End == tokens[next + 1].Location.Start;
     }
 }

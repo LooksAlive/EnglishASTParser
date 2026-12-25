@@ -41,8 +41,16 @@ percentages. Results include `coverageStatus`, `unmappedCount`, `unparsedBlockCo
 conversion diagnostics when available.
 This is a coverage measure, not proof of correct interpretation. The archive is user-provided;
 its external references are not fetched. Use `--rmd <directory>` to select only R Markdown files.
-Sentence counts now include source-backed list items and table cells, so they are not directly
-comparable with earlier runs that only counted prose paragraphs.
+Sentence counts include source-backed headings, simple one-line block quotes, list items and table
+cells, but exclude empty cells. They are not directly comparable with earlier runs that counted
+fewer block types or counted whitespace-only cells as sentences.
+More complex block quotes and definition lists remain explicit unparsed blocks, with tentative
+recovery where available.
+
+Balanced parenthetical and bracketed content is retained on its sentence as groups, with nested
+sentence parses and diagnostics where possible. Groups inside unparsed text are tentative and their
+entities are not indexed as confirmed mentions. Unparsed or depth-limited group content prevents
+the enclosing sentence from being marked understood; numeric citations remain identified as such.
 
 Corpus analysis shows raw unknown-token counts and exclusions for image spans and common filename
 extensions. It reports frequent retained unknown words with occurrence and document counts, source
@@ -68,6 +76,12 @@ Unknown-word entries include observed one-edit neighbors, word shapes and prefix
 these are hints, not corrections or proven causes. The report records comparison limits and
 identifies words excluded by length or non-letter characters. Reports may contain source paths and
 input excerpts. Unmapped content without usable source tokens cannot be analyzed this way.
+In report schema version 2, each example's `text` is a bounded, exact source excerpt, not the
+matched token or a whole sentence. `contextLocation` identifies that excerpt; `location` identifies
+the matched range. `matchText` shows up to 40 UTF-16 code units from that range and
+`matchTruncated` indicates whether it was shortened. The context clipping flags indicate omitted
+source before or after the excerpt. Pattern excerpts stay within their sentence or unparsed block,
+including table cells; unknown-word excerpts can include surrounding document text.
 
 For a small hand-labeled correctness check, add:
 
@@ -233,8 +247,10 @@ OfficeIMO analyzes Markdown structure and math separately from the English token
 Each token has the exact source `Text`, a `Location` (`Start`, `Length`, exclusive
 `End`, in UTF-16 indices), a `Kind` and its possible `Words`:
 
-- `Word`: found in WordNet or the explicitly separate built-in function-word set.
-- `UnknownWord`: letter text with no lexical match; no guessed classification.
+- `Word`: found in WordNet or the built-in function-word set, or recognized as a supported
+	pronoun or negative-auxiliary contraction. A recognized contraction can have no `Words` entries;
+	the grammar supplies its possible roles without inventing a WordNet match.
+- `UnknownWord`: letter text with no lexical match and no supported contraction; no guessed classification.
 - `Number`, `Punctuation`, `Symbol`, `Whitespace`, `Opaque`: non-word tokens.
 - `Formatting`: source-backed Markdown delimiters skipped by the grammar view; the original
 	document token stream retains their original punctuation/symbol kinds.
@@ -288,6 +304,9 @@ comma as the coordination separator. Simple absolute lead-ins such as `Eyes clos
 as source-backed adverbial tokens, not as independent actions. Standalone `to`-infinitive objectives become
 `InfinitiveExpressionNode` values with no invented subject and remain `Partial`.
 Infinitive actions are marked non-finite with unspecified tense, rather than asserted to be present tense.
+For supported constructions such as `to help them adjust`, the infinitive's `BareComplement` contains
+the second non-finite action and refers to the same controller entity as the object of `help`.
+An ampersand between recognized noun phrases is retained as their coordination marker.
 Coordinated prepositional modifiers retain their conjunction, as do coordinated infinitives;
 infinitive nodes also retain the `to` marker. A shared-subject action can begin with a
 prepositional lead-in, such as `and in 1927 published ...`. Incomplete coordinations remain unparsed.
@@ -314,7 +333,7 @@ sections, lists and tables are needed. `EntityLinker.Link(document)` can also be
 
 `DocumentNode.Text` and `DocumentNode.Tokens` retain the entire input exactly, including headings,
 block syntax, separators, whitespace and unsupported content. Sentence tokens cover the prose
-assigned to each sentence; they do not include document blocks or heading text. AST phrase tokens
+assigned to each sentence; they do not include enclosing document block markers. AST phrase tokens
 can overlap, for example in contractions or nested modifiers; use document tokens for reconstruction.
 
 ### Document structures
@@ -331,6 +350,8 @@ can overlap, for example in contractions or nested modifiers; use document token
 	cell and row locations are included when the Markdown library supplies source spans. Source-backed
 	cells contain parsed sentences and literals as well as math. Cells without usable spans retain their
 	Markdown and an `UnparsedReason`. The whole table retains exact original source, including escapes.
+	Empty cells remain `TableCellNode` values with `IsEmpty` (`isEmpty` in JSON), not empty sentences.
+	Cells containing only a dash are retained as source-backed cell data rather than English sentences.
 	A cell's unparsed English does not by itself mean that its table structure failed to map.
 	Nested tables are mapped when source spans are available. If a nested table or its math lacks
 	a source span, the enclosing block remains intact and a `markdown-ast` warning reports the omission.
@@ -375,8 +396,9 @@ can overlap, for example in contractions or nested modifiers; use document token
 	change sentence or document coverage status or enter the document entity index. They may overlap sentence literals or
 	document annotations. Source text outside them remains unparsed, and code and other opaque tokens
 	are never inspected. The scan considers at most 64 word-containing segments of at most 128 tokens each;
-	`CandidateScanTruncated` indicates when a limit or a partially overlapping token prevents complete scanning. JSON includes
-	candidate locations even without `--json-locations`. Other unparsed block ranges remain range-only.
+	`CandidateScanTruncated` indicates when a limit or a partially overlapping token prevents complete scanning.
+	JSON includes the exact source `text` for both unparsed ranges and candidates, including unsupported
+	blocks. Use `--json-locations` to include their UTF-16 locations as well.
 - `AssociationNode` links a recognized URL or Markdown link to a same-line description after a
 	spaced dash or colon. It preserves the separator and description tokens without fetching the URL.
 
@@ -482,7 +504,7 @@ preceding sentence. Trailing `:`, `;` and `,` are tolerated.
 statements and diagnostics. By default it omits the token list; `--json-words` includes it with lexical
 alternatives and `--json-locations` includes locations. The console runner writes JSON to `results.json`
 (override with `--json-out <file>`) and accepts `--text "<sentence>"` for an ad-hoc sentence.
-Inline and unparsed ranges always include locations so they remain usable without that option.
+Inline and unparsed nodes include their exact source text; their locations are optional.
 Locations are UTF-16 offsets into the **Markdown being processed**, not the
 original HTML or LaTeX. Token text and locations reconstruct that Markdown
 exactly, including whitespace and opaque content.

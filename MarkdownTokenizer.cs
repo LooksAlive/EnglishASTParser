@@ -23,6 +23,8 @@ public sealed record MarkdownBlockSpan(Location Location, MarkdownBlockKind Kind
     public MathExpressionNode? Math { get; init; }
     public FigureNode? Figure { get; init; }
     public IReadOnlyList<MarkdownListItemSpan> ListItems { get; init; } = [];
+    public Location? HeadingText { get; init; }
+    public Location? QuoteText { get; init; }
 }
 public sealed record MarkdownListItemSpan(Location? Location, Location? Marker, Location? TaskMarker, int Level, bool IsTask, bool Checked);
 public enum MarkdownInlineKind { Link, Image, Citation, Code, Math }
@@ -33,6 +35,20 @@ public sealed record MarkdownInlineSpan(Location Location, MarkdownInlineKind Ki
 
 public sealed class MarkdownTokenizer(Tokenizer tokenizer)
 {
+    internal static Token ApplyFormatting(Token token, IReadOnlyList<Location> formatting)
+    {
+        var low = 0;
+        var high = formatting.Count;
+        while (low < high)
+        {
+            var middle = low + (high - low) / 2;
+            if (formatting[middle].Start <= token.Location.Start) low = middle + 1;
+            else high = middle;
+        }
+        return low > 0 && token.Location.End <= formatting[low - 1].End
+            ? token with { Kind = TokenKind.Formatting } : token;
+    }
+
     public MarkdownTokenizationResult Tokenize(string markdown)
     {
         ArgumentNullException.ThrowIfNull(markdown);
@@ -59,6 +75,15 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
             if (start < 0 || end <= start || end > markdown.Length)
                 throw new InvalidDataException("A Markdown node has an invalid source span.");
             return new Location(start, end - start);
+        }
+
+        Location? GetContainedLocation(MarkdownSourceSpan? span, Location container)
+        {
+            var location = GetLocation(span);
+            if (location is null && span is { } sourceSpan &&
+                MarkdownSourceSlice.TryCreateFromLineColumns(markdown, sourceSpan, MarkdownSourceTextKind.Original, out var sourceSlice))
+                location = new Location(sourceSlice.StartOffset, sourceSlice.EndOffsetInclusive - sourceSlice.StartOffset + 1);
+            return location is { } found && found.Start >= container.Start && found.End <= container.End ? found : null;
         }
 
         void AddSpan(MarkdownSourceSpan? span, bool required, bool frontMatter = false)
@@ -178,6 +203,17 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
                     HtmlRawBlock or HtmlCommentBlock => (MarkdownBlockKind.Html, null, null, null),
                     _ => (MarkdownBlockKind.Other, null, null, block.GetType().Name)
                 };
+                Location? quoteText = null;
+                if (block is QuoteBlock quote &&
+                    (quote.ChildBlocks.Count == 0 || quote.ChildBlocks.Count == 1 && quote.ChildBlocks[0] is ParagraphBlock))
+                {
+                    var markers = quote.MarkerSourceSpans.Select(span => GetContainedLocation(span, location)).ToArray();
+                    if (markers.Length == 1 && markers[0] is { } marker &&
+                        markdown.AsSpan(marker.End, location.End - marker.End).TrimEnd("\r\n".AsSpan()).IndexOfAny('\r', '\n') < 0)
+                    {
+                        quoteText = new Location(marker.End, location.End - marker.End);
+                    }
+                }
                 blocks.Add(new MarkdownBlockSpan(location, kind, level, title, detail)
                 {
                     Table = mappedTable.Item1,
@@ -187,6 +223,8 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
                         .Select(_ => new TableUnmappedNode(location, markdown[location.Start..location.End],
                             "Nested table source span is unavailable.", true))
                         .Concat(mappedNested.Where(table => table.Unmapped is not null).Select(table => table.Unmapped!)).ToArray(),
+                    HeadingText = block is HeadingBlock headingBlock ? GetContainedLocation(headingBlock.TextSourceSpan, location) : null,
+                    QuoteText = quoteText,
                             Figure = block is HtmlRawBlock ? HtmlMapper.MapFigure(markdown[location.Start..location.End], location) : null,
                             ListItems = kind == MarkdownBlockKind.List ? root.Descendants().OfType<ListItem>()
                                 .Select(item => new MarkdownListItemSpan(GetLocation(item.SourceSpan), GetLocation(item.MarkerSourceSpan), GetLocation(item.TaskMarkerSourceSpan),
@@ -200,32 +238,46 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
                     }
                 });
             }
-            foreach (var node in root.Descendants().Prepend(root))
+            var nodes = root.Descendants().Prepend(root);
+            if (block is DefinitionListBlock definitionList)
+                nodes = nodes.Concat(definitionList.InlineItems
+                    .SelectMany(item => item.Term.Nodes.Concat(item.Definition.Nodes))
+                    .OfType<MarkdownObject>()
+                    .SelectMany(node => node.Descendants().Prepend(node)));
+            foreach (var node in nodes.Distinct<MarkdownObject>(ReferenceEqualityComparer.Instance))
             {
-                if (GetLocation(node.SourceSpan) is { } inlineLocation)
+                var inlineLocation = GetLocation(node.SourceSpan);
+                if (inlineLocation is null && block is DefinitionListBlock && node.SourceSpan is { } sourceSpan &&
+                    MarkdownSourceSlice.TryCreateFromLineColumns(markdown, sourceSpan, MarkdownSourceTextKind.Original, out var sourceSlice) &&
+                    GetLocation(root.SourceSpan) is { } containerLocation &&
+                    sourceSlice.StartOffset >= containerLocation.Start && sourceSlice.EndOffsetInclusive < containerLocation.End)
+                    inlineLocation = new Location(sourceSlice.StartOffset, sourceSlice.EndOffsetInclusive - sourceSlice.StartOffset + 1);
+                if (inlineLocation is { } located)
                 {
                     if (node is BoldInline or BoldSequenceInline or BoldItalicInline or BoldItalicSequenceInline or
                         ItalicInline or ItalicSequenceInline or StrikethroughInline or StrikethroughSequenceInline)
                     {
-                        var raw = markdown[inlineLocation.Start..inlineLocation.End];
+                        var raw = markdown[located.Start..located.End];
                         var marker = raw.StartsWith("***", StringComparison.Ordinal) || raw.StartsWith("___", StringComparison.Ordinal) ? 3 :
                             raw.StartsWith("**", StringComparison.Ordinal) || raw.StartsWith("__", StringComparison.Ordinal) || raw.StartsWith("~~", StringComparison.Ordinal) ? 2 : 1;
                         if (raw.Length >= marker * 2 && raw[0] is '*' or '_' or '~' &&
                             raw.AsSpan(0, marker).SequenceEqual(raw.AsSpan(raw.Length - marker, marker)))
                         {
-                            formatting.Add(new Location(inlineLocation.Start, marker));
-                            formatting.Add(new Location(inlineLocation.End - marker, marker));
+                            formatting.Add(new Location(located.Start, marker));
+                            formatting.Add(new Location(located.End - marker, marker));
                         }
                     }
-                    if (node is HtmlRawInline) htmlInlines.Add(inlineLocation);
+                    if (node is HtmlRawInline) htmlInlines.Add(located);
+                    if (node is LinkInline)
+                        AddLinkFormatting(markdown, located, formatting);
                     var inline = node switch
                     {
-                        LinkInline link => new MarkdownInlineSpan(inlineLocation, MarkdownInlineKind.Link, link.Text, link.Url),
-                        ImageInline image => new MarkdownInlineSpan(inlineLocation, MarkdownInlineKind.Image, image.PlainAlt, image.Src),
-                        CodeSpanInline => new MarkdownInlineSpan(inlineLocation, MarkdownInlineKind.Code),
-                        MathInline math => new MarkdownInlineSpan(inlineLocation, MarkdownInlineKind.Math)
+                        LinkInline link => new MarkdownInlineSpan(located, MarkdownInlineKind.Link, link.Text, link.Url),
+                        ImageInline image => new MarkdownInlineSpan(located, MarkdownInlineKind.Image, image.PlainAlt, image.Src),
+                        CodeSpanInline => new MarkdownInlineSpan(located, MarkdownInlineKind.Code),
+                        MathInline math => new MarkdownInlineSpan(located, MarkdownInlineKind.Math)
                         {
-                            Math = MapMath(math.ContentSourceSpan, inlineLocation, math.IsDisplay)
+                            Math = MapMath(math.ContentSourceSpan, located, math.IsDisplay)
                         },
                         _ => null
                     };
@@ -236,7 +288,7 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
                 else if (node is CodeBlock or CodeSpanInline or MathBlock or MathInline or SemanticFencedBlock
                     or HtmlRawBlock or HtmlCommentBlock or HtmlRawInline)
                 {
-                    if (GetLocation(node.SourceSpan) is null)
+                    if (inlineLocation is not { } opaqueLocation)
                     {
                         var enclosing = GetLocation(root.SourceSpan) ?? new Location(0, markdown.Length);
                         opaque.Add(enclosing);
@@ -247,7 +299,7 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
                                 "Math source span is unavailable.", true));
                     }
                     else
-                        AddSpan(node.SourceSpan, required: true);
+                        opaque.Add(opaqueLocation);
                 }
                 else if (node is LinkInline link)
                     AddSpan(link.UrlSourceSpan, required: false);
@@ -256,7 +308,55 @@ public sealed class MarkdownTokenizer(Tokenizer tokenizer)
                 else if (node is ImageBlock imageBlock)
                     AddSpan(imageBlock.PathSourceSpan, required: false);
             }
+            AddHtmlFormatting(markdown, htmlInlines, formatting);
             inlines.AddRange(HtmlMapper.MapInlines(markdown, htmlInlines));
+        }
+
+        static void AddLinkFormatting(string text, Location location, List<Location> formatting)
+        {
+            if (text[location.Start] != '[') return;
+            var depth = 0;
+            var escaped = false;
+            for (var index = location.Start; index < location.End; index++)
+            {
+                var character = text[index];
+                if (!escaped && character == '[') depth++;
+                else if (!escaped && character == ']' && --depth == 0)
+                {
+                    formatting.Add(new Location(location.Start, 1));
+                    formatting.Add(new Location(index, location.End - index));
+                    return;
+                }
+                escaped = !escaped && character == '\\';
+            }
+        }
+
+        static void AddHtmlFormatting(string text, IEnumerable<Location> tags, List<Location> formatting)
+        {
+            var open = new Stack<(string Name, Location Location)>();
+            foreach (var location in tags.OrderBy(tag => tag.Start))
+            {
+                var raw = text.AsSpan(location.Start, location.Length).Trim();
+                if (raw.Length < 3 || raw[0] != '<' || raw[^1] != '>' || raw[^2] == '/') continue;
+                var closing = raw[1] == '/';
+                var start = closing ? 2 : 1;
+                var end = start;
+                while (end < raw.Length - 1 && char.IsAsciiLetterOrDigit(raw[end])) end++;
+                var name = raw[start..end].ToString();
+                if (name.ToLowerInvariant() is not ("a" or "b" or "strong" or "i" or "em" or "u" or "s" or "del" or "span")) continue;
+                if (end < raw.Length - 1 && !char.IsWhiteSpace(raw[end])) continue;
+                if (closing)
+                {
+                    if (open.Count == 0 || !open.Peek().Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        open.Clear();
+                        continue;
+                    }
+                    formatting.Add(open.Pop().Location);
+                    formatting.Add(location);
+                }
+                else open.Push((name, location));
+            }
         }
 
         AddCitations(markdown, opaque, inlines);

@@ -4,6 +4,11 @@ public sealed record FrequencySummary(string Value, int Count);
 public sealed record AnalysisExample(string? Source, string Text)
 {
     public Location? Location { get; init; }
+    public Location? ContextLocation { get; init; }
+    public string? MatchText { get; init; }
+    public bool MatchTruncated { get; init; }
+    public bool ContextClippedBefore { get; init; }
+    public bool ContextClippedAfter { get; init; }
 }
 public sealed record PatternSummary(string Pattern, int Count, int Documents,
     [property: System.Text.Json.Serialization.JsonIgnore] AnalysisExample? Example)
@@ -111,7 +116,7 @@ public sealed partial class CorpusAnalyzer
             if (seenUnknown.Add(token.Text)) _unknownDocuments[token.Text] = _unknownDocuments.GetValueOrDefault(token.Text) + 1;
             if (!_unknownExamples.TryGetValue(token.Text, out var examples)) _unknownExamples[token.Text] = examples = [];
             if (examples.Count < 2 && (source is null || examples.All(example => example.Source != source)))
-                examples.Add(new AnalysisExample(source, Context(document.Text, token.Location)) { Location = token.Location });
+                examples.Add(CreateExample(source, document.Text, token.Location, document.Location));
         }
         var seenSequences = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenPatterns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -121,7 +126,8 @@ public sealed partial class CorpusAnalyzer
         var seenUnparsedWildcard = new HashSet<string>(StringComparer.Ordinal);
         foreach (var sentence in document.Sentences)
         {
-            ObserveLexical(sentence.Tokens, _lexicalPatterns, seenLexical, filteredLocations, source, document.Text);
+            ObserveLexical(sentence.Tokens, _lexicalPatterns, seenLexical, filteredLocations, source, document.Text,
+                contextRange: sentence.Location);
             var run = new Queue<Token>();
             foreach (var token in sentence.Tokens)
             {
@@ -135,7 +141,7 @@ public sealed partial class CorpusAnalyzer
                     var selected = sequence[^size..];
                     var key = string.Join(" ", selected.Select(item => item.Text));
                     var span = new Location(selected[0].Location.Start, selected[^1].Location.End - selected[0].Location.Start);
-                    Record(_unknownSequences, seenSequences, key, source, document.Text, span);
+                    Record(_unknownSequences, seenSequences, key, source, document.Text, span, sentence.Location);
                 }
             }
             foreach (var node in sentence.Nodes) ObserveStructure(node);
@@ -149,11 +155,11 @@ public sealed partial class CorpusAnalyzer
             {
                 ObserveLexical(sentence.Tokens.Where(token => token.Location.Start >= unparsed.Location.Start &&
                     token.Location.End <= unparsed.Location.End), _unparsedLexicalPatterns, seenUnparsedLexical,
-                    filteredLocations, source, document.Text, 1);
+                    filteredLocations, source, document.Text, 1, contextRange: sentence.Location);
                 ObserveLexical(sentence.Tokens.Where(token => token.Location.Start >= unparsed.Location.Start &&
                     token.Location.End <= unparsed.Location.End), _unparsedAbstractPatterns, seenUnparsedAbstract,
                     filteredLocations, source, document.Text, 1, abstractKinds: true,
-                    _unparsedWildcardPatterns, seenUnparsedWildcard);
+                    _unparsedWildcardPatterns, seenUnparsedWildcard, sentence.Location);
                 var first = sentence.Tokens.FirstOrDefault(token => token.Location.End > unparsed.Location.Start &&
                     token.Location.Start < unparsed.Location.End && token.Kind != TokenKind.Whitespace);
                 if (first is not null)
@@ -164,19 +170,22 @@ public sealed partial class CorpusAnalyzer
                 if (prefix.Length > 0)
                 {
                     var pattern = string.Join(" ", prefix.Select(TokenShape));
-                    Record(_unparsedPatterns, seenPatterns, pattern, source, document.Text, unparsed.Location);
+                    Record(_unparsedPatterns, seenPatterns, pattern, source, document.Text, unparsed.Location, sentence.Location);
                 }
             }
         }
         var seenBlockLexical = new HashSet<string>(StringComparer.Ordinal);
         var seenBlockAbstract = new HashSet<string>(StringComparer.Ordinal);
         var seenBlockWildcard = new HashSet<string>(StringComparer.Ordinal);
+        var formatting = document.Formatting.OrderBy(range => range.Start).ToArray();
         foreach (var block in DocumentCoverage.UnparsedBlocks(document))
         {
-            var tokens = TokensInRange(document.Tokens, block.Location);
-            ObserveLexical(tokens, _unparsedBlockLexicalPatterns, seenBlockLexical, filteredLocations, source, document.Text, 1);
+            var tokens = TokensInRange(document.Tokens, block.Location)
+                .Select(token => MarkdownTokenizer.ApplyFormatting(token, formatting));
+            ObserveLexical(tokens, _unparsedBlockLexicalPatterns, seenBlockLexical, filteredLocations, source, document.Text, 1,
+                contextRange: block.Location);
             ObserveLexical(tokens, _unparsedBlockAbstractPatterns, seenBlockAbstract, filteredLocations, source, document.Text, 1,
-                abstractKinds: true, _unparsedBlockWildcardPatterns, seenBlockWildcard);
+                abstractKinds: true, _unparsedBlockWildcardPatterns, seenBlockWildcard, block.Location);
         }
     }
 
@@ -240,7 +249,7 @@ public sealed partial class CorpusAnalyzer
 
     private static void ObserveLexical(IEnumerable<Token> tokens, Dictionary<string, PatternStats> groups,
         HashSet<string> seen, HashSet<Location> filtered, string? source, string text, int minimumSize = 3, bool abstractKinds = false,
-        Dictionary<string, PatternStats>? wildcardGroups = null, HashSet<string>? wildcardSeen = null)
+        Dictionary<string, PatternStats>? wildcardGroups = null, HashSet<string>? wildcardSeen = null, Location? contextRange = null)
     {
         var window = new Queue<(Token Token, string Shape)>();
         foreach (var token in tokens)
@@ -262,12 +271,12 @@ public sealed partial class CorpusAnalyzer
                 var selected = items[^size..];
                 var pattern = string.Join(" ", selected.Select(item => item.Shape));
                 var span = new Location(selected[0].Token.Location.Start, selected[^1].Token.Location.End - selected[0].Token.Location.Start);
-                Record(groups, seen, pattern, source, text, span);
+                Record(groups, seen, pattern, source, text, span, contextRange ?? new Location(0, text.Length));
                 if (wildcardGroups is not null && wildcardSeen is not null)
                     for (var wildcard = 1; wildcard < selected.Length - 1; wildcard++)
                     {
                         var generalized = string.Join(" ", selected.Select((item, index) => index == wildcard ? "*" : item.Shape));
-                        Record(wildcardGroups, wildcardSeen, generalized, source, text, span);
+                        Record(wildcardGroups, wildcardSeen, generalized, source, text, span, contextRange ?? new Location(0, text.Length));
                     }
             }
         }
@@ -280,7 +289,7 @@ public sealed partial class CorpusAnalyzer
         if (token.Kind == TokenKind.Number) return "Number";
         if (token.Kind == TokenKind.Word)
         {
-            var kinds = token.Words.Select(word => word.Kind).Distinct().Order().Select(kind => kind.ToString()).ToArray();
+            var kinds = PossibleKinds(token).Distinct().Order().Select(kind => kind.ToString()).ToArray();
             return kinds.Length == 0 ? "Word" : string.Join("|", kinds);
         }
         return token.Text is "." or "," or ":" or ";" or "-" or "/" or "(" or ")" or "%" ? token.Text : "Symbol";
@@ -289,16 +298,20 @@ public sealed partial class CorpusAnalyzer
     private static string AbstractShape(Token token)
     {
         if (token.Kind != TokenKind.Word) return LexicalShape(token);
-        var groups = token.Words.Select(word => word.Kind switch
+        var groups = PossibleKinds(token).Select(kind => kind switch
         {
             WordKind.Noun or WordKind.Pronoun => "Nominal",
             WordKind.Verb => "Predicate",
             WordKind.Adjective or WordKind.Adverb => "Modifier",
             WordKind.Preposition or WordKind.Particle => "Relation",
-            _ => word.Kind.ToString()
+            _ => kind.ToString()
         }).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         return groups.Length == 0 ? "Word" : string.Join("|", groups);
     }
+
+    private static IEnumerable<WordKind> PossibleKinds(Token token) => token.Words.Count > 0
+        ? token.Words.Select(word => word.Kind)
+        : Enum.GetValues<WordKind>().Where(kind => TokenCursor.HasKind(token, kind));
 
     private sealed class PatternStats
     {
@@ -308,7 +321,7 @@ public sealed partial class CorpusAnalyzer
     }
 
     private static void Record(Dictionary<string, PatternStats> groups, HashSet<string> seen, string pattern,
-        string? source, string text, Location location)
+        string? source, string text, Location location, Location contextRange)
     {
         if (!groups.TryGetValue(pattern, out var item)) groups[pattern] = item = new PatternStats();
         item.Count++;
@@ -316,7 +329,7 @@ public sealed partial class CorpusAnalyzer
         {
             item.Documents++;
             if (item.Examples.Count < 3)
-                item.Examples.Add(new AnalysisExample(source, Context(text, location)) { Location = location });
+                item.Examples.Add(CreateExample(source, text, location, contextRange));
         }
     }
 
@@ -372,14 +385,35 @@ public sealed partial class CorpusAnalyzer
         return token.Text;
     }
 
-    private static string Context(string text, Location location)
+    private static AnalysisExample CreateExample(string? source, string text, Location location, Location contextRange)
     {
-        var start = Math.Max(0, location.Start - 35);
-        var end = (int)Math.Min(text.Length, Math.Min((long)location.End, (long)location.Start + 40) + 35);
-        if (start > 0 && start < text.Length && char.IsLowSurrogate(text[start])) start--;
-        if (end < text.Length && end > 0 && char.IsHighSurrogate(text[end - 1])) end++;
-        return string.Join(" ", text[start..end].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var matchEnd = (int)Math.Min(location.End, (long)location.Start + 40);
+        if (matchEnd < location.End && matchEnd > location.Start &&
+            char.IsHighSurrogate(text[matchEnd - 1]) && char.IsLowSurrogate(text[matchEnd]))
+            matchEnd--;
+        var start = Math.Max(contextRange.Start, location.Start - 35);
+        var end = (int)Math.Min(contextRange.End, (long)matchEnd + 35);
+        var minStart = Math.Max(contextRange.Start, start - 24);
+        var maxEnd = (int)Math.Min(contextRange.End, (long)end + 24);
+        while (start > minStart && IsWordCharacter(text[start - 1]) && IsWordCharacter(text[start])) start--;
+        while (end < maxEnd && IsWordCharacter(text[end - 1]) && IsWordCharacter(text[end])) end++;
+        if (start > contextRange.Start && char.IsLowSurrogate(text[start]) && char.IsHighSurrogate(text[start - 1])) start--;
+        if (end < contextRange.End && end > 0 && char.IsHighSurrogate(text[end - 1]) && char.IsLowSurrogate(text[end])) end++;
+        var context = new Location(start, end - start);
+        return new AnalysisExample(source, text[start..end])
+        {
+            Location = location,
+            ContextLocation = context,
+            MatchText = text[location.Start..matchEnd],
+            MatchTruncated = matchEnd < location.End,
+            ContextClippedBefore = start > 0,
+            ContextClippedAfter = end < text.Length
+        };
     }
+
+    private static bool IsWordCharacter(char character) => char.IsLetterOrDigit(character) ||
+        char.GetUnicodeCategory(character) is System.Globalization.UnicodeCategory.NonSpacingMark or
+            System.Globalization.UnicodeCategory.SpacingCombiningMark or System.Globalization.UnicodeCategory.EnclosingMark;
 
     private static bool IsFileExtension(IReadOnlyList<Token> tokens, int index) => index >= 2 &&
         tokens[index - 1].Text == "." && tokens[index - 1].Location.End == tokens[index].Location.Start &&

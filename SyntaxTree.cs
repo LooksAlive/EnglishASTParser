@@ -84,6 +84,13 @@ public sealed record InfinitiveNode(Location Location, Token Marker, VerbPhraseN
     public IReadOnlyList<PrepositionalPhraseNode> Modifiers { get; init; } = [];
     public IReadOnlyList<AdverbialNode> Adjuncts { get; init; } = [];
     public Token? Conjunction { get; init; }
+    public BareInfinitiveNode? BareComplement { get; init; }
+}
+
+public sealed record BareInfinitiveNode(Location Location, VerbPhraseNode Verb, NounPhraseNode? Object) : SyntaxNode(Location)
+{
+    public IReadOnlyList<PrepositionalPhraseNode> Modifiers { get; init; } = [];
+    public IReadOnlyList<AdverbialNode> Adjuncts { get; init; } = [];
 }
 
 public sealed record CoordinatedClauseNode(Token Conjunction, ClauseNode Clause)

@@ -602,9 +602,48 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
         var verb = ParseVerbPhrase();
 
         NounPhraseNode? obj = null;
-        if (_cursor.Current is { } token && (TokenCursor.IsNominal(token) || token.Kind == TokenKind.UnknownWord) && !TokenCursor.IsNominalBoundary(token))
+        var objectControlledHelp = verb.Head is { } help &&
+            help.Words.Any(word => word.Kind == WordKind.Verb && word.Lemma == "help") &&
+            _cursor.Current is { } controller && controller.Text.ToLowerInvariant() is
+                "me" or "you" or "him" or "her" or "it" or "us" or "them" &&
+            _cursor.PeekNext() is { } bareVerb && IsBareInfinitiveVerb(bareVerb);
+        if (objectControlledHelp)
+            obj = ParseNounPhrase(stopAtVerb: true, allowUnknownHead: true);
+        else if (_cursor.Current is { } token && (TokenCursor.IsNominal(token) || token.Kind == TokenKind.UnknownWord) && !TokenCursor.IsNominalBoundary(token))
             obj = ParseNounPhrase(stopAtVerb: false, allowUnknownHead: true);
 
+        BareInfinitiveNode? bare = null;
+        if (objectControlledHelp && obj is not null && _cursor.Current is { } next && IsBareInfinitiveVerb(next))
+        {
+            var bareStart = _cursor.Position;
+            var bareAction = ParseVerbPhrase();
+            var (bareObject, bareModifiers, bareAdjuncts) = ParseInfinitiveArguments();
+            bare = new BareInfinitiveNode(_cursor.LocationFrom(bareStart), bareAction, bareObject)
+            {
+                Modifiers = bareModifiers,
+                Adjuncts = bareAdjuncts
+            };
+        }
+
+        var (_, modifiers, adjuncts) = ParseInfinitiveArguments(parseObject: false, allowParticle: obj is null && bare is null);
+        return new InfinitiveNode(_cursor.LocationFrom(start), marker, verb, obj)
+        {
+            Modifiers = modifiers,
+            Adjuncts = adjuncts,
+            BareComplement = bare
+        };
+    }
+
+    private static bool IsBareInfinitiveVerb(Token token) =>
+        token.Words.Any(word => word.Kind == WordKind.Verb && word.Lemma.Equals(token.Text, StringComparison.OrdinalIgnoreCase));
+
+    private (NounPhraseNode? Object, IReadOnlyList<PrepositionalPhraseNode> Modifiers, IReadOnlyList<AdverbialNode> Adjuncts)
+        ParseInfinitiveArguments(bool parseObject = true, bool allowParticle = true)
+    {
+        NounPhraseNode? obj = null;
+        if (parseObject && _cursor.Current is { } token &&
+            (TokenCursor.IsNominal(token) || token.Kind == TokenKind.UnknownWord) && !TokenCursor.IsNominalBoundary(token))
+            obj = ParseNounPhrase(stopAtVerb: false, allowUnknownHead: true);
         var modifiers = new List<PrepositionalPhraseNode>();
         while (_cursor.Current is { } preposition && TokenCursor.HasKind(preposition, WordKind.Preposition) &&
                !TokenCursor.HasKind(preposition, WordKind.Determiner))
@@ -613,12 +652,8 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
                 break;
             modifiers.Add(phrase);
         }
-        var particle = obj is null ? ParseTerminalParticle() : null;
-        return new InfinitiveNode(_cursor.LocationFrom(start), marker, verb, obj)
-        {
-            Modifiers = modifiers,
-            Adjuncts = particle is null ? [] : [particle]
-        };
+        var particle = allowParticle && obj is null ? ParseTerminalParticle() : null;
+        return (obj, modifiers, particle is null ? [] : [particle]);
     }
 
     // Leading adverbs ("Indeed,"), conjunctions ("And"), subordinate clauses ("When it rained,")
@@ -632,11 +667,15 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
             var checkpoint = _cursor.Save();
             AdverbialNode? leadIn = null;
             var commaRequired = true;
-            if (IsPureAdverb(token) || IsDiscourseMarker(token) || IsSubjectFocusLeadIn(token) ||
+            var commaAdverb = TokenCursor.HasKind(token, WordKind.Adverb) &&
+                !TokenCursor.HasKind(token, WordKind.Noun) && !TokenCursor.HasKind(token, WordKind.Verb) &&
+                !TokenCursor.HasKind(token, WordKind.Determiner) && !TokenCursor.HasKind(token, WordKind.Preposition) &&
+                _cursor.PeekNext() is { } adverbComma && TokenCursor.IsComma(adverbComma);
+            if (IsPureAdverb(token) || commaAdverb || IsDiscourseMarker(token) || IsSubjectFocusLeadIn(token) ||
                 (TokenCursor.HasKind(token, WordKind.Conjunction) && !IsSubordinator(token) &&
                  token.Text.ToLowerInvariant() is "and" or "but" or "or" or "so" or "yet"))
             {
-                commaRequired = IsDiscourseMarker(token) && !IsPureAdverb(token) &&
+                commaRequired = commaAdverb || IsDiscourseMarker(token) && !IsPureAdverb(token) &&
                                 !token.Text.ToLowerInvariant().Equals("oh") &&
                                 token.Text.ToLowerInvariant() is not ("well" or "um" or "uh" or "okay" or "ok" or "hey");
                 if (commaRequired && !(_cursor.PeekNext() is { } followingComma && TokenCursor.IsComma(followingComma))) break;
@@ -758,11 +797,12 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
             var modifierAdverb = TokenCursor.HasKind(token, WordKind.Adverb) && LookAhead(offset + 1) is { } adjective &&
                 TokenCursor.HasKind(adjective, WordKind.Adjective);
             var subjectRun = stopAtVerb && UnknownRunBeforeVerb(offset);
+            var participle = !hasHead && IsPrenominalParticiple(offset, hasDeterminer, stopAtVerb);
             var inferred = (!hasHead || allowUnknownHead || subjectRun) &&
                 CanInferUnknownNominal(token, hasDeterminer || allowUnknownHead || subjectRun, stopAtVerb, LookAhead(offset + 1));
-            if (!TokenCursor.IsNominal(token) && !modifierAdverb && !inferred) break;
+            if (!TokenCursor.IsNominal(token) && !modifierAdverb && !inferred && !participle) break;
             hasHead |= IsNounPhraseHead(token) && !IsPrenominalAdjective(offset, stopAtVerb) &&
-                !IsPrenominalDeterminer(offset, stopAtVerb) || inferred;
+                !IsPrenominalDeterminer(offset, stopAtVerb) && !participle || inferred;
             hasDeterminer |= TokenCursor.HasKind(token, WordKind.Determiner);
             afterNoun = (TokenCursor.HasKind(token, WordKind.Noun) || TokenCursor.HasKind(token, WordKind.Pronoun)) &&
                         !TokenCursor.HasKind(token, WordKind.Determiner) && !TokenCursor.HasKind(token, WordKind.Verb) &&
@@ -801,14 +841,15 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
                 break;
 
             var subjectRun = stopAtVerb && UnknownRunBeforeVerb(0);
+            var participle = !hasHead && IsPrenominalParticiple(0, hasDeterminer, stopAtVerb);
             var inferred = (!hasHead || allowUnknownHead || subjectRun) &&
                 CanInferUnknownNominal(token, hasDeterminer || allowUnknownHead || subjectRun, stopAtVerb, _cursor.PeekNext());
             if ((stopAtVerb && hasHead && TokenCursor.HasKind(token, WordKind.Verb) &&
                  !(allowNominalBeforeAuxiliary && IsNominalBeforeAuxiliary(0))) ||
-                TokenCursor.IsNominalBoundary(token) || !(TokenCursor.IsNominal(token) || IsModifierAdverb(token) || inferred))
+                TokenCursor.IsNominalBoundary(token) || !(TokenCursor.IsNominal(token) || IsModifierAdverb(token) || inferred || participle))
                 break;
             hasHead |= IsNounPhraseHead(token) && !IsPrenominalAdjective(0, stopAtVerb) &&
-                !IsPrenominalDeterminer(0, stopAtVerb) || inferred;
+                !IsPrenominalDeterminer(0, stopAtVerb) && !participle || inferred;
             hasDeterminer |= TokenCursor.HasKind(token, WordKind.Determiner);
             afterNoun = (TokenCursor.HasKind(token, WordKind.Noun) || TokenCursor.HasKind(token, WordKind.Pronoun)) &&
                         !TokenCursor.HasKind(token, WordKind.Determiner) && !TokenCursor.HasKind(token, WordKind.Verb) &&
@@ -824,6 +865,14 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
         auxiliary.Words.Any(word => word.Kind == WordKind.Verb && word.Lemma == "be") &&
         !(LookAhead(offset + 2) is { } verb && TokenCursor.HasKind(verb, WordKind.Verb) &&
           LookAhead(offset + 3) is { } adjective && TokenCursor.HasKind(adjective, WordKind.Adjective));
+
+    private bool IsPrenominalParticiple(int offset, bool hasDeterminer, bool stopAtVerb) =>
+        stopAtVerb && hasDeterminer && LookAhead(offset) is { } participle &&
+        TokenCursor.HasKind(participle, WordKind.Verb) &&
+        (participle.Text.EndsWith("ing", StringComparison.OrdinalIgnoreCase) ||
+         participle.Text.EndsWith("ed", StringComparison.OrdinalIgnoreCase)) &&
+        LookAhead(offset + 1) is { } noun && TokenCursor.HasKind(noun, WordKind.Noun) &&
+        LookAhead(offset + 2) is { } predicate && TokenCursor.HasKind(predicate, WordKind.Verb);
 
     private static bool CanInferUnknownNominal(Token token, bool hasDeterminer, bool stopAtVerb, Token? next) =>
         token.Kind == TokenKind.UnknownWord && !TokenCursor.IsPronounContraction(token) &&
@@ -1034,7 +1083,8 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
         token.Text.Equals("or", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsListSeparator(Token token) =>
-        TokenCursor.IsComma(token) || (TokenCursor.HasKind(token, WordKind.Conjunction) && IsConjunctionWord(token));
+        TokenCursor.IsComma(token) || (token.Kind is TokenKind.Symbol or TokenKind.Punctuation && token.Text == "&") ||
+        (TokenCursor.HasKind(token, WordKind.Conjunction) && IsConjunctionWord(token));
 
     private static bool IsClauseConjunction(Token token) =>
         TokenCursor.HasKind(token, WordKind.Conjunction) &&

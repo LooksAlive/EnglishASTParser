@@ -78,14 +78,21 @@ public sealed class TokenCursor
     public static bool IsPronounContraction(Token token)
     {
         if (token.Kind is not (TokenKind.Word or TokenKind.UnknownWord)) return false;
-        var text = NormalizeApostrophes(token.Text);
+        return IsPronounContraction(token.Text);
+    }
+
+    internal static bool IsPronounContraction(string value)
+    {
+        var text = NormalizeApostrophes(value);
         var apostrophe = text.IndexOf('\'');
         return apostrophe > 0 && ContractedPronouns.Contains(text[..apostrophe]) &&
             text[(apostrophe + 1)..].ToLowerInvariant() is "s" or "m" or "re" or "ve" or "ll" or "d";
     }
 
     public static bool IsNegatedAuxiliary(Token token) =>
-        token.Kind is TokenKind.Word or TokenKind.UnknownWord && NegativeAuxiliaries.Contains(NormalizeApostrophes(token.Text));
+        token.Kind is TokenKind.Word or TokenKind.UnknownWord && IsNegatedAuxiliary(token.Text);
+
+    internal static bool IsNegatedAuxiliary(string text) => NegativeAuxiliaries.Contains(NormalizeApostrophes(text));
 
     internal static string NormalizeApostrophes(string text) => text.Replace('\u2019', '\'').Replace('\u02bc', '\'');
 
@@ -199,8 +206,12 @@ public sealed class TokenCursor
         var depth = 0;
         for (var i = open; i < _tokens.Count; i++)
         {
+            if (_tokens[i].Kind == TokenKind.Opaque)
+                return null;
             if (_tokens[i].Text == "(")
-                depth++;
+            {
+                if (++depth > 128) return null;
+            }
             else if (_tokens[i].Text == ")" && --depth == 0)
                 return i;
         }

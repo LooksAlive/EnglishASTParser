@@ -23,6 +23,12 @@ public sealed record Token(string Text, TokenKind Kind, Location Location)
     public IReadOnlyList<Word> Words { get; init; } = [];
 }
 
+internal static class TokenText
+{
+    public static string Visible(IEnumerable<Token> tokens) =>
+        string.Concat(tokens.Where(token => token.Kind != TokenKind.Formatting).Select(token => token.Text));
+}
+
 public enum WordKind
 {
     Noun,

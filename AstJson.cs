@@ -5,16 +5,31 @@ namespace HIVE;
 
 public sealed record AstJsonOptions(bool IncludeLocations = false, bool IncludeWords = false);
 
-public sealed class AstJson(AstJsonOptions? options = null)
+public sealed class AstJson
 {
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, MaxDepth = 1024 };
     private static readonly JsonSerializerOptions Compact = new() { MaxDepth = 1024 };
-    private readonly AstJsonOptions _options = options ?? new AstJsonOptions();
+    private readonly AstJsonOptions _options;
+    private readonly string _source;
+
+    public AstJson(AstJsonOptions? options = null) : this(options ?? new AstJsonOptions(), "") { }
+
+    private AstJson(AstJsonOptions options, string source)
+    {
+        _options = options;
+        _source = source;
+    }
 
     public static string Serialize(DocumentNode document, AstJsonOptions? options = null, bool indented = true) =>
         new AstJson(options).Convert(document).ToJsonString(indented ? Indented : Compact);
 
-    public JsonObject Convert(DocumentNode document) => new()
+    public JsonObject Convert(DocumentNode document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return new AstJson(_options, document.Text).ConvertDocument(document);
+    }
+
+    private JsonObject ConvertDocument(DocumentNode document) => new()
     {
         ["text"] = document.Text,
         ["contents"] = Array(document.Contents, ConvertNode),
@@ -55,6 +70,7 @@ public sealed class AstJson(AstJsonOptions? options = null)
         AddItems(json, "literals", sentence.Literals);
         AddItems(json, "inlines", sentence.Inlines);
         AddItems(json, "associations", sentence.Associations);
+        AddItems(json, "groups", sentence.Groups);
         return WithLocation(json, sentence.Location);
     }
 
@@ -69,6 +85,16 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 json["openDelimiter"] = group.OpenDelimiter;
                 json["closeDelimiter"] = group.CloseDelimiter;
                 AddItems(json, "children", group.Children);
+                if (group.Sentences.Count > 0) json["sentences"] = Array(group.Sentences, ConvertSentence);
+                if (group.IsCitation) json["isCitation"] = true;
+                if (group.IsTentative) json["isTentative"] = true;
+                if (group.ScanTruncated) json["scanTruncated"] = true;
+                if (group.Diagnostics.Count > 0) json["diagnostics"] = Array(group.Diagnostics, diagnostic => WithLocation(new JsonObject
+                {
+                    ["code"] = diagnostic.Code,
+                    ["message"] = diagnostic.Message,
+                    ["text"] = diagnostic.Text
+                }, diagnostic.Location));
                 break;
             case SymbolNode symbol:
                 json["type"] = "Symbol";
@@ -105,11 +131,11 @@ public sealed class AstJson(AstJsonOptions? options = null)
             case InlineNode inline:
                 json["type"] = "Inline";
                 json["kind"] = inline.Kind.ToString();
+                json["text"] = _source[inline.Location.Start..inline.Location.End];
                 if (inline.Label is not null) json["label"] = inline.Label;
                 if (inline.Destination is not null) json["destination"] = inline.Destination;
                 if (inline.Math is not null) json["math"] = ConvertNode(inline.Math);
                 if (inline.UnmappedMath is not null) json["unmappedMath"] = ConvertNode(inline.UnmappedMath);
-                json["location"] = new JsonObject { ["start"] = inline.Location.Start, ["length"] = inline.Location.Length };
                 break;
             case MathExpressionNode expression:
                 json["type"] = "MathExpression";
@@ -193,6 +219,8 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 json["level"] = heading.Level;
                 json["text"] = heading.Text;
                 AddItems(json, "inlines", heading.Inlines);
+                if (heading.Sentences.Count > 0) json["sentences"] = Array(heading.Sentences, ConvertSentence);
+                AddItems(json, "unparsed", heading.Unparsed);
                 break;
             case ParagraphNode paragraph:
                 json["type"] = "Paragraph";
@@ -258,6 +286,7 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 AddItems(json, "unmappedTables", block.UnmappedTables);
                 AddItems(json, "associations", block.Associations);
                 AddItems(json, "items", block.Items);
+                if (block.Sentences.Count > 0) json["sentences"] = Array(block.Sentences, ConvertSentence);
                 AddItems(json, "unparsed", block.Unparsed);
                 break;
             case ListItemNode item:
@@ -270,13 +299,13 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 break;
             case UnparsedTextNode unparsed:
                 json["type"] = "UnparsedText";
-                json["location"] = new JsonObject { ["start"] = node.Location.Start, ["length"] = node.Location.Length };
+                json["text"] = _source[unparsed.Location.Start..unparsed.Location.End];
                 AddItems(json, "candidates", unparsed.Candidates);
                 if (unparsed.CandidateScanTruncated) json["candidateScanTruncated"] = true;
                 break;
             case UnparsedCandidateNode candidate:
                 json["type"] = "UnparsedCandidate";
-                json["location"] = new JsonObject { ["start"] = node.Location.Start, ["length"] = node.Location.Length };
+                json["text"] = _source[candidate.Location.Start..candidate.Location.End];
                 AddItems(json, "nodes", candidate.Nodes);
                 break;
             case ActionStatementNode statement:
@@ -331,7 +360,7 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 json["object"] = ConvertNode(modifier.Object);
                 break;
             case AdverbialExpressionNode adverbial:
-                json["text"] = string.Concat(adverbial.Tokens.Select(token => token.Text));
+                json["text"] = TokenText.Visible(adverbial.Tokens);
                 if (adverbial.Phrase is not null) json["phrase"] = ConvertNode(adverbial.Phrase);
                 if (adverbial.Clause is not null) json["clause"] = ConvertNode(adverbial.Clause);
                 break;
@@ -343,6 +372,15 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 if (infinitive.Object is not null) json["object"] = ConvertNode(infinitive.Object);
                 AddItems(json, "modifiers", infinitive.Modifiers);
                 AddItems(json, "adjuncts", infinitive.Adjuncts);
+                if (infinitive.BareComplement is not null) json["bareComplement"] = ConvertNode(infinitive.BareComplement);
+                break;
+            case BareInfinitiveExpressionNode bare:
+                json["type"] = "BareInfinitiveExpression";
+                json["controller"] = ConvertNode(bare.Controller);
+                json["action"] = ConvertNode(bare.Action);
+                if (bare.Object is not null) json["object"] = ConvertNode(bare.Object);
+                AddItems(json, "modifiers", bare.Modifiers);
+                AddItems(json, "adjuncts", bare.Adjuncts);
                 break;
             case SubordinateActionNode subordinate:
                 json["marker"] = subordinate.Marker.Text;
@@ -401,6 +439,7 @@ public sealed class AstJson(AstJsonOptions? options = null)
                     ["columnSpan"] = cell.ColumnSpan
                 };
                 AddItems(cellJson, "math", cell.Math);
+                if (cell.IsEmpty) cellJson["isEmpty"] = true;
                 if (cell.Sentences.Count > 0) cellJson["sentences"] = Array(cell.Sentences, ConvertSentence);
                 if (cell.UnparsedReason is not null) cellJson["unparsedReason"] = cell.UnparsedReason;
                 return cell.Location is { } location ? WithLocation(cellJson, location) : cellJson;

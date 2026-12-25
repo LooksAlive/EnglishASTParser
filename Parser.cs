@@ -85,19 +85,7 @@ public sealed class Parser
         var tokenIndex = 0;
         var formatting = tokenization.Formatting.OrderBy(span => span.Start).ToArray();
 
-        Token ForGrammar(Token token)
-        {
-            var low = 0;
-            var high = formatting.Length;
-            while (low < high)
-            {
-                var middle = low + (high - low) / 2;
-                if (formatting[middle].Start <= token.Location.Start) low = middle + 1;
-                else high = middle;
-            }
-            return low > 0 && token.Location.End <= formatting[low - 1].End
-                ? token with { Kind = TokenKind.Formatting } : token;
-        }
+        Token ForGrammar(Token token) => MarkdownTokenizer.ApplyFormatting(token, formatting);
 
         List<object> Current() => sections.Count == 0 ? root : sections.Peek().Contents;
 
@@ -151,6 +139,13 @@ public sealed class Parser
                 {
                     if (cell.Location is not { } location)
                         return cell with { UnparsedReason = string.IsNullOrWhiteSpace(cell.Markdown) ? null : "Cell source span is unavailable." };
+                    if (cell.IsEmpty && string.IsNullOrWhiteSpace(text[location.Start..location.End]))
+                        return cell;
+                    if (cell.Markdown.Trim() is "-" or "\u2013" or "\u2014" or "\u2212")
+                    {
+                        annotations.AddRange(AnnotationParser.Parse(SliceRegion(location)));
+                        return cell;
+                    }
                     return cell with { Sentences = ParseRegion(location) };
                 }).ToArray()
             };
@@ -257,7 +252,7 @@ public sealed class Parser
             if (block.Location.Start < position || block.Location.End > text.Length)
                 throw new ArgumentException("Markdown blocks must be ordered, non-overlapping source ranges.", nameof(tokenization));
             AddProse(position, block.Location.Start);
-            if (block.Kind is MarkdownBlockKind.Heading or MarkdownBlockKind.Quote or MarkdownBlockKind.Other)
+            if (block.Kind == MarkdownBlockKind.Other || block.Kind == MarkdownBlockKind.Quote && block.QuoteText is null)
                 annotations.AddRange(AnnotationParser.Parse(SliceRegion(block.Location)));
             if (block.Kind == MarkdownBlockKind.Paragraph)
                 AddProse(block.Location.Start, block.Location.End);
@@ -268,7 +263,10 @@ public sealed class Parser
                 var heading = new HeadingNode(block.Location, level, block.Title ?? "")
                 {
                     Inlines = inlines.Where(inline => inline.Location.Start >= block.Location.Start &&
-                        inline.Location.End <= block.Location.End).ToArray()
+                        inline.Location.End <= block.Location.End).ToArray(),
+                    Sentences = block.HeadingText is { } headingText ? ParseRegion(headingText) : [],
+                    Unparsed = block.HeadingText is null && !string.IsNullOrWhiteSpace(block.Title)
+                        ? [new UnparsedTextNode(block.Location)] : []
                 };
                 var section = new SectionBuilder(heading);
                 Current().Add(section);
@@ -298,7 +296,9 @@ public sealed class Parser
                             ? AssociationParser.Parse(Slice(block.Location.Start, block.Location.End), inlines.Where(inline =>
                                 inline.Location.Start >= block.Location.Start && inline.Location.End <= block.Location.End).ToArray()) : [],
                             Items = block.Kind == MarkdownBlockKind.List ? ParseList(block) : [],
-                            Unparsed = block.Kind is MarkdownBlockKind.Quote or MarkdownBlockKind.Html or MarkdownBlockKind.FrontMatter or MarkdownBlockKind.Other ||
+                            Sentences = block.QuoteText is { } quoteText ? ParseRegion(quoteText) : [],
+                            Unparsed = block.Kind is MarkdownBlockKind.Html or MarkdownBlockKind.FrontMatter or MarkdownBlockKind.Other ||
+                                block.Kind == MarkdownBlockKind.Quote && block.QuoteText is null ||
                                 block.Kind == MarkdownBlockKind.List && (block.ListItems.Count == 0 || block.ListItems.Any(item => item.Location is null))
                                 ? [block.Kind == MarkdownBlockKind.Other && block.Detail == "DefinitionListBlock"
                                     ? BuildUnparsed(block.Location, SliceRegion(block.Location))
@@ -317,6 +317,7 @@ public sealed class Parser
         {
             Contents = root.Select(Freeze).ToArray(),
             Tokens = tokens,
+            Formatting = formatting,
             Inlines = inlines,
             Annotations = annotations.OrderBy(annotation => annotation.Location.Start).ToArray(),
             UnmappedMath = tokenization.UnmappedMath
@@ -339,7 +340,7 @@ public sealed class Parser
         sentence.Clause, sentence.Coordinations, sentence.Fragment, sentence.Infinitive, sentence.Interjection, sentence.PrepositionalFragment, sentence.PartialClause,
         sentence.PartialCoordinations, sentence.UnparsedLocation, sentence.Recoveries);
 
-    private static SentenceNode BuildSentence(SentenceAnalysis analysis)
+    private static SentenceNode BuildSentence(SentenceAnalysis analysis, int groupDepth = 0)
     {
         var parsed = analysis.Parsed;
         return BuildSentence(analysis.Region.Location, analysis.Region.Tokens,
@@ -347,13 +348,13 @@ public sealed class Parser
             analysis.Complete ? parsed?.Fragment : null, parsed?.Infinitive, analysis.Complete ? parsed?.Interjection : null,
             parsed?.PrepositionalFragment,
             analysis.Complete ? null : parsed?.Clause, analysis.Complete ? [] : parsed?.Coordinations ?? [],
-            analysis.UnparsedLocation, analysis.Recoveries);
+            analysis.UnparsedLocation, analysis.Recoveries, groupDepth);
     }
 
     private static SentenceNode BuildSentence(Location location, IReadOnlyList<Token> tokens, ClauseNode? clause,
         IReadOnlyList<CoordinatedClauseNode> coordinations, FragmentNode? fragment, InfinitiveNode? infinitive,
         InterjectionNode? interjection, PrepositionalPhraseNode? prepositionalFragment, ClauseNode? partialClause, IReadOnlyList<CoordinatedClauseNode> partialCoordinations,
-        Location? unparsedLocation, IReadOnlyList<GrammarRecovery> recoveries)
+        Location? unparsedLocation, IReadOnlyList<GrammarRecovery> recoveries, int groupDepth = 0)
     {
         var nodes = new List<AstNode>();
         if (clause is not null)
@@ -402,10 +403,40 @@ public sealed class Parser
             }
             if (recovery.UnparsedLocation is { } unparsed) nodes.Add(BuildUnparsed(unparsed, tokens));
         }
-        return new SentenceNode(location, tokens, nodes, understood)
+        var groups = ParseGroups(tokens, nodes.OfType<UnparsedTextNode>().ToArray(), groupDepth);
+        return new SentenceNode(location, tokens, nodes, understood && groups.All(group =>
+            !group.ScanTruncated && (group.IsCitation || group.Sentences.All(sentence => sentence.Understood))))
         {
-            Literals = LiteralParser.Parse(tokens)
+            Literals = LiteralParser.Parse(tokens),
+            Groups = groups
         };
+    }
+
+    private static IReadOnlyList<GroupNode> ParseGroups(IReadOnlyList<Token> tokens,
+        IReadOnlyList<UnparsedTextNode> unparsed, int depth)
+    {
+        const int maxGroupDepth = 32;
+        var groups = AnnotationParser.Parse(tokens).OfType<GroupNode>()
+            .Where(group => group.OpenDelimiter is "(" or "[" or "{").ToArray();
+        return groups.Select(group =>
+        {
+            group = group with { IsTentative = unparsed.Any(part =>
+                part.Location.Start < group.Location.End && group.Location.Start < part.Location.End) };
+            var groupTokens = tokens.Where(token => token.Location.Start >= group.Location.Start &&
+                token.Location.End <= group.Location.End).ToArray();
+            if (group.OpenDelimiter == "[" && groupTokens.Length > 0 &&
+                TokenCursor.NumericCitationEnd(groupTokens, 0) == groupTokens.Length - 1)
+                return group with { IsCitation = true };
+            var content = groupTokens.Where(token => token.Location.Start > group.Location.Start &&
+                token.Location.End < group.Location.End).ToArray();
+            if (!content.Any(token => token.Kind is not (TokenKind.Whitespace or TokenKind.Formatting)))
+                return group;
+            if (depth >= maxGroupDepth) return group with { ScanTruncated = true };
+            var diagnostics = new List<ParseDiagnostic>();
+            var sentences = SentenceBoundary.Split(content, content[0].Location.Start)
+                .Select(region => BuildSentence(SentenceAnalysis.Parse(region, diagnostics), depth + 1)).ToArray();
+            return group with { Sentences = sentences, Diagnostics = diagnostics };
+        }).ToArray();
     }
 
     private static UnparsedTextNode BuildUnparsed(Location location, IReadOnlyList<Token> tokens)
@@ -534,14 +565,25 @@ public sealed class Parser
             Conjunction = phrase.Conjunction
         };
 
-    private static InfinitiveExpressionNode BuildInfinitive(InfinitiveNode infinitive) =>
-        new(infinitive.Location, infinitive.Marker, BuildAction(infinitive.Verb, [], isFinite: false),
-            infinitive.Object is null ? null : BuildEntity(infinitive.Object),
-            infinitive.Modifiers.Select(BuildModifier).ToArray())
+    private static InfinitiveExpressionNode BuildInfinitive(InfinitiveNode infinitive)
+    {
+        var obj = infinitive.Object is null ? null : BuildEntity(infinitive.Object);
+        return new(infinitive.Location, infinitive.Marker, BuildAction(infinitive.Verb, [], isFinite: false),
+            obj, infinitive.Modifiers.Select(BuildModifier).ToArray())
         {
             Conjunction = infinitive.Conjunction,
-            Adjuncts = infinitive.Adjuncts.Select(BuildAdverbial).ToArray()
+            Adjuncts = infinitive.Adjuncts.Select(BuildAdverbial).ToArray(),
+            BareComplement = infinitive.BareComplement is { } bare
+                ? new BareInfinitiveExpressionNode(bare.Location,
+                    obj ?? throw new InvalidOperationException("A bare infinitive requires a controller."),
+                    BuildAction(bare.Verb, [], isFinite: false),
+                    bare.Object is null ? null : BuildEntity(bare.Object), bare.Modifiers.Select(BuildModifier).ToArray())
+                {
+                    Adjuncts = bare.Adjuncts.Select(BuildAdverbial).ToArray()
+                }
+                : null
         };
+    }
 
     private static ActionExpressionNode BuildAction(VerbPhraseNode phrase, IReadOnlyList<Token> adverbs, bool isFinite = true)
     {

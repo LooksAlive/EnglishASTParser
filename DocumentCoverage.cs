@@ -21,7 +21,10 @@ internal static class DocumentCoverage
         void Visit(AstNode node)
         {
             if (node is SectionNode section)
+            {
+                result.AddRange(section.Heading.Unparsed);
                 foreach (var child in section.Contents) Visit(child);
+            }
             else if (node is OtherBlockNode block)
             {
                 result.AddRange(block.Unparsed);

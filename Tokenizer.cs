@@ -28,8 +28,10 @@ public sealed class Tokenizer
             }
             else if (text.TryReadWord(ref position))
             {
-                words = _matcher.MatchWord(text[start..position]);
-                kind = words.Count > 0 ? TokenKind.Word : TokenKind.UnknownWord;
+                var word = text[start..position];
+                words = _matcher.MatchWord(word);
+                kind = words.Count > 0 || TokenCursor.IsPronounContraction(word) || TokenCursor.IsNegatedAuxiliary(word)
+                    ? TokenKind.Word : TokenKind.UnknownWord;
             }
             else if (text.TryReadDigits(ref position))
             {

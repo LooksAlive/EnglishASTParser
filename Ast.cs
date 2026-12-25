@@ -19,6 +19,7 @@ public sealed record DocumentNode(
         ? DocumentTraversal.Sentences(Contents) : Paragraphs.SelectMany(paragraph => paragraph.Sentences);
     public IReadOnlyList<AstNode> Contents { get; init; } = [];
     public IReadOnlyList<Token> Tokens { get; init; } = [];
+    public IReadOnlyList<Location> Formatting { get; init; } = [];
     public IReadOnlyList<InlineNode> Inlines { get; init; } = [];
     public IReadOnlyList<MathUnmappedNode> UnmappedMath { get; init; } = [];
     public IReadOnlyList<EntityExpressionNode> Entities { get; init; } = [];
@@ -26,7 +27,14 @@ public sealed record DocumentNode(
 }
 
 public sealed record GroupNode(Location Location, string Text, string OpenDelimiter, string CloseDelimiter,
-    IReadOnlyList<GroupNode> Children) : AstNode(Location);
+    IReadOnlyList<GroupNode> Children) : AstNode(Location)
+{
+    public IReadOnlyList<SentenceNode> Sentences { get; init; } = [];
+    public bool IsCitation { get; init; }
+    public bool IsTentative { get; init; }
+    public bool ScanTruncated { get; init; }
+    public IReadOnlyList<ParseDiagnostic> Diagnostics { get; init; } = [];
+}
 public sealed record SymbolNode(Location Location, string Text) : AstNode(Location);
 public sealed record TextSpanNode(Location Location, string Text) : AstNode(Location);
 public sealed record RelationCandidateNode(Location Location, string Text, TextSpanNode Left, string Separator,
@@ -39,6 +47,8 @@ public sealed record ParagraphNode(Location Location, IReadOnlyList<SentenceNode
 public sealed record HeadingNode(Location Location, int Level, string Text) : AstNode(Location)
 {
     public IReadOnlyList<InlineNode> Inlines { get; init; } = [];
+    public IReadOnlyList<SentenceNode> Sentences { get; init; } = [];
+    public IReadOnlyList<UnparsedTextNode> Unparsed { get; init; } = [];
 }
 public sealed record SectionNode(Location Location, HeadingNode Heading, IReadOnlyList<AstNode> Contents) : AstNode(Location);
 public sealed record CodeBlockNode(Location Location, string Text, string? Info) : AstNode(Location);
@@ -71,6 +81,7 @@ public sealed record OtherBlockNode(Location Location, string Text, MarkdownBloc
     public IReadOnlyList<TableUnmappedNode> UnmappedTables { get; init; } = [];
     public IReadOnlyList<AssociationNode> Associations { get; init; } = [];
     public IReadOnlyList<ListItemNode> Items { get; init; } = [];
+    public IReadOnlyList<SentenceNode> Sentences { get; init; } = [];
     public IReadOnlyList<UnparsedTextNode> Unparsed { get; init; } = [];
 }
 public sealed record ListItemNode(Location Location, int Level, bool IsTask, bool Checked,
@@ -127,12 +138,13 @@ public sealed record SentenceNode(
     public IReadOnlyList<LiteralNode> Literals { get; init; } = [];
     public IReadOnlyList<InlineNode> Inlines { get; init; } = [];
     public IReadOnlyList<AssociationNode> Associations { get; init; } = [];
+    public IReadOnlyList<GroupNode> Groups { get; init; } = [];
 }
 
 public sealed record EntityExpressionNode(Location Location, IReadOnlyList<Token> Tokens, Token? Head)
     : AstNode(Location)
 {
-    public string Text => string.Concat(Tokens.Select(token => token.Text));
+    public string Text => TokenText.Visible(Tokens);
     public bool ContainsUnknownWords => Tokens.Any(token => token.Kind == TokenKind.UnknownWord);
     public bool IsInferred => Tokens.Any(token => token.Kind == TokenKind.UnknownWord && !TokenCursor.IsNominalHead(token));
     public IReadOnlyList<Token> Determiners { get; init; } = [];
@@ -147,7 +159,7 @@ public sealed record EntityExpressionNode(Location Location, IReadOnlyList<Token
 public sealed record ActionExpressionNode(Location Location, IReadOnlyList<Token> Tokens, Token? Head)
     : AstNode(Location)
 {
-    public string Text => string.Concat(Tokens.Select(token => token.Text));
+    public string Text => TokenText.Visible(Tokens);
     public string? Lemma { get; init; }
     public bool IsFinite { get; init; } = true;
     public Tense Tense { get; init; }
@@ -184,6 +196,12 @@ public sealed record InfinitiveExpressionNode(Location Location, Token Marker, A
 {
     public Token? Conjunction { get; init; }
     public IReadOnlyList<AdverbialExpressionNode> Adjuncts { get; init; } = [];
+    public BareInfinitiveExpressionNode? BareComplement { get; init; }
+}
+public sealed record BareInfinitiveExpressionNode(Location Location, EntityExpressionNode Controller, ActionExpressionNode Action,
+    EntityExpressionNode? Object, IReadOnlyList<PrepositionalModifierNode> Modifiers) : AstNode(Location)
+{
+    public IReadOnlyList<AdverbialExpressionNode> Adjuncts { get; init; } = [];
 }
 public sealed record SubordinateActionNode(Location Location, Token Marker, SubordinateKind Kind, ActionStatementNode Statement)
     : AstNode(Location)
@@ -194,7 +212,7 @@ public sealed record CoordinatedActionNode(Location Location, Token Conjunction,
     : AstNode(Location);
 public sealed record InterjectionExpressionNode(Location Location, IReadOnlyList<Token> Tokens) : AstNode(Location)
 {
-    public string Text => string.Concat(Tokens.Select(token => token.Text));
+    public string Text => TokenText.Visible(Tokens);
 }
 public sealed record FragmentExpressionNode(Location Location, EntityExpressionNode Head,
     IReadOnlyList<PrepositionalModifierNode> Modifiers, IReadOnlyList<EntityExpressionNode> Appositions) : AstNode(Location);

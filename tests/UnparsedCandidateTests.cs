@@ -109,7 +109,7 @@ public sealed class UnparsedCandidateTests
     }
 
     [Fact]
-    public void CandidateJsonIsExplicitAndIncludesLocationsWithoutWordOptions()
+    public void UnparsedJsonIncludesExactTextAndOptionalLocations()
     {
         const string text = "@ flarnix sleeps, birds fly.";
         var document = Parse(text);
@@ -118,14 +118,49 @@ public sealed class UnparsedCandidateTests
         Assert.Equal("Unparsed", sentence.GetProperty("status").GetString());
         var unparsed = sentence.GetProperty("nodes")[0];
         Assert.Equal("UnparsedText", unparsed.GetProperty("type").GetString());
+        Assert.Equal(text, unparsed.GetProperty("text").GetString());
+        Assert.False(unparsed.TryGetProperty("location", out _));
         var candidate = unparsed.GetProperty("candidates")[0];
         Assert.Equal("UnparsedCandidate", candidate.GetProperty("type").GetString());
-        var location = candidate.GetProperty("location");
+        Assert.Equal("flarnix sleeps", candidate.GetProperty("text").GetString());
+        Assert.False(candidate.TryGetProperty("location", out _));
+        using var located = JsonDocument.Parse(AstJson.Serialize(document, new AstJsonOptions(IncludeLocations: true)));
+        var locatedUnparsed = located.RootElement.GetProperty("contents")[0].GetProperty("sentences")[0].GetProperty("nodes")[0];
+        var unparsedLocation = locatedUnparsed.GetProperty("location");
+        Assert.Equal(text, text.Substring(unparsedLocation.GetProperty("start").GetInt32(), unparsedLocation.GetProperty("length").GetInt32()));
+        var location = locatedUnparsed.GetProperty("candidates")[0].GetProperty("location");
         Assert.Equal("flarnix sleeps", text.Substring(location.GetProperty("start").GetInt32(), location.GetProperty("length").GetInt32()));
         var subject = candidate.GetProperty("nodes")[0].GetProperty("subject");
         Assert.True(subject.GetProperty("isInferred").GetBoolean());
         Assert.False(subject.TryGetProperty("mentionId", out _));
         Assert.Empty(json.RootElement.GetProperty("entities").EnumerateArray());
+    }
+
+    [Fact]
+    public void UnsupportedStepBlockShowsSourceAndTentativeFormattedClause()
+    {
+        const string text = "Step 1: **Birds fly.**";
+        var document = new Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        using var json = JsonDocument.Parse(AstJson.Serialize(document));
+        var block = json.RootElement.GetProperty("contents")[0];
+        Assert.Equal("DefinitionListBlock", block.GetProperty("detail").GetString());
+        var unparsed = block.GetProperty("unparsed")[0];
+        Assert.Equal(text, unparsed.GetProperty("text").GetString());
+        Assert.Contains(unparsed.GetProperty("candidates").EnumerateArray(),
+            candidate => candidate.GetProperty("text").GetString() == "Birds fly");
+        Assert.Empty(document.Sentences);
+    }
+
+    [Fact]
+    public void RangeOnlyMarkdownFallbackSerializesExactSourceText()
+    {
+        const string text = "> \U0001F600 unsupported text\r\n> More text.\r\n";
+        var document = new Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var unparsed = Assert.Single(DocumentCoverage.UnparsedBlocks(document));
+        using var json = JsonDocument.Parse(AstJson.Serialize(document));
+        var result = json.RootElement.GetProperty("contents")[0].GetProperty("unparsed")[0];
+        Assert.Equal(text.Substring(unparsed.Location.Start, unparsed.Location.Length), result.GetProperty("text").GetString());
+        Assert.False(result.TryGetProperty("location", out _));
     }
 
     [Fact]
