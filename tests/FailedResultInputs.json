@@ -1,0 +1,4142 @@
+[
+  {
+    "index": 13,
+    "text": "psychologists have examined the mental processes that underpin conscious and unconscious biases [6];",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 14,
+    "text": "neuroscientists have examined the neurobiological underpinnings of discrimination [7 \u2013 9];",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 15,
+    "text": "and evolutionary theorists have explored the various ways that in-group / out-group biases emerged across the history of our species. [10]",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 16,
+    "text": "In many respects, researchers already possess a wealth of knowledge concerning the origins and consequences of discrimination and bias. [11]",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 17,
+    "text": "What also should not be lost in discussion of discrimination is the growing push to implement social policy aimed at reducing the occurrence of discriminatory practices.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 18,
+    "text": "Mandatory diversity trainings in professional settings, for example, are intended to reduce bias in the workplace by increasing the awareness of employees regarding the challenges facing minority group members. [12]",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 19,
+    "text": "Indeed, the implementation of certain policies is rooted in the assumption that discrimination and biases are, at least to some appreciable amount, present in modern society.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 20,
+    "text": "Even so, estimates of the prevalence of perceived discrimination remains rare (see [13 \u2013 14]).",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 21,
+    "text": "At least one prior study by Kessler and colleagues [15], however, using measures of perceived discrimination in a large American sample, reported that approximately 33% of respondents reported some form of discrimination (see also, Gibbons et al. [4]).",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 22,
+    "text": "The current study seeks to build on this research by estimating the prevalence of discrimination experiences among a large, nationally representative sample of adults from the United States.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 23,
+    "text": "Additionally, the analysis address the perceived reasons for reported discrimination experiences.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 25,
+    "text": "All respondents who indicated they were discriminated against \u2014 specifically, those who responded with sometimes or often to the perceived discrimination measure described above \u2014 were asked the following question:",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 26,
+    "text": "\u201cWhat do you think was the main reason for these experiences?\u201d",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 28,
+    "text": "For the present analysis, these responses were recoded into nine mutually exclusive categories capturing the following options:",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 29,
+    "text": "race / ancestry / skin color;",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 37,
+    "text": "and other.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 38,
+    "text": "The following categories from the original questionnaire were collapsed into one category for the analysis: race; ancestry or national origin; and shade of skin color.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 39,
+    "text": "Additionally, because this question was only asked of respondents who reported prior discrimination experiences, the built-in skip pattern resulted in a large number of cases scored as missing (legitimate skip).",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 42,
+    "text": "Wave 1 race \u2014 rather than, say, Wave 3 race \u2014 was used to preserve case counts.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 43,
+    "text": "The logic is that (nearly) all Wave 4 respondents appeared in the Wave 1 sample, but not all would have been interviewed at Wave 3 due to differential patterns of temporary attrition.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 44,
+    "text": "Respondents were asked to indicate their race from among the following categories: White; Black or African American; Hispanic; American Indian or Native American; and Asian or Pacific Islander.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 45,
+    "text": "Respondents were provided the opportunity to select more than one race, and those who did were asked a follow-up question regarding which category best described their racial background.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 46,
+    "text": "In the current study, those respondents who indicated more than one race were coded as \u201cmixed race\u201d.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 48,
+    "text": "To provide information on the analytical sample as a whole, two additional demographic variables are included.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 49,
+    "text": "First, age is a continuous measure created by subtracting the year of the respondents' birth (obtained from Wave 1) from the year of the interview at Wave 4.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 50,
+    "text": "Second, sex was dichotomously coded based on the self-reported sex of the respondent at Wave 4 (0 = female and 1 = male).",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 53,
+    "text": "First, summary statistics of the study variables and racial categories were produced.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 54,
+    "text": "Second, we examined the relative proportions of the two discrimination experience measures across each racial category.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 55,
+    "text": "Finally, we assessed the distribution of reported reasons for discrimination across the racial categories.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 56,
+    "text": "In order to examine potential bivariate associations, the adjusted F statistic (design-based F) was employed as it corrects for a complex sample design such as that used in the Add Health. [21]",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 57,
+    "text": "More specifically, when analyzing weighted sample data employing the svy suite of commands in Stata the conventional Pearson \u03c72 statistic test of independence is converted into \u201can Fstatistic with noninteger degrees of freedom by using a second-order Rao and Scott (1981 [22], 1984 [23]) correction\u201d. [24]",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 58,
+    "text": "The p-value associated with the design-based F is thus more accurate (than the associated with the \u03c72 statistic) given the adjustments and calculations take into account the weighted nature of the data.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 60,
+    "text": "As noted earlier, all analyses were weighted according to the survey weight provided by the Add Health research staff and standard errors were corrected for the clustering and stratification that defined the sampling strategy.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 61,
+    "text": "Thus, all estimates reported here can be considered nationally representative of the United States.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 63,
+    "text": "This section briefly presents the G\u00fajjolaay Eegimaa (Eegimaa for short; Ethnologue code: ISO 639-3: bqj), its speakers and its varieties.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 65,
+    "text": "This is important, because as we will show in \u00a7 6 below, some of the Eegimaa death prevention names and child-bearing names are given to Eegimaa people from other communities.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 66,
+    "text": "Eegimaa is a J\u00f3ola language spoken in the Basse Casamance area of Southern Senegal by a population estimated to be between 7,000 (Bass\u00e8ne, 2007) and 11,200 speakers (Lewis, Simons, & Fennig, 2014).",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 69,
+    "text": "The map in Figure 1, taken from Ethnologue, presents the languages of Senegal.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 72,
+    "text": "Mof-\u00c1vvi is a peninsula bordered by the Casamance River to the north, which separates it from the J\u00f3ola B\u00faluf and J\u00f3ola Fogny areas, and to the east by the villages Brin and Djibonker, where the speakers of Kujireray and Ba\u00efnounk Gub\u00ebeher live.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 73,
+    "text": "In the south, the river known as Kamobeul Bolon separates Mof-\u00c1vvi from the Bayot speaking area, while the west side of Mof-\u00c1vvi coincides with the homeland of the J\u00f3ola Kaasa H\u00faluf and J\u00f3ola Kaasa \u00c9suulaalu\u0294.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 74,
+    "text": "The map in Figure 2 below, adapted from Palmeri and Gazio (1995), shows a very approximate location of Mof-\u00c1vvi in relation to other neighbouring speech communities.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 75,
+    "text": "Some of these communities will be referred to in our discussion of death prevention names in \u00a7 6.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 77,
+    "text": "For example, the name Kusiilay 1 \u2018the language of Essil\u2019, is the name given by speakers of Kujireray to the Eegimaa language, because Essil, of which Bajjat was a district, is the village which has a border with their village.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 79,
+    "text": "K\u00falaakiay, \u2018the language of village of Seleki/S\u00e1llagi\u2019, is the name given by J\u00f3ola Kaasa speakers who are more familiar with the village of Seleki/S\u00e1llagi\u2019 than all other villages of Mof-\u00c1vvi.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 80,
+    "text": "Finally, Banjal/Bandial \u2018the language of the village of Banjal\u2019, the most popular of all those names, is the name given by the J\u00f3ola B\u00faluf and J\u00f3ola Fogny speakers to Eegimaa people and their language, because people from the village of Banjal were the first to be in contact with them.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 86,
+    "text": "The Ethnologue language codes are provided for language varieties that have them.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 87,
+    "text": "Language names are written following the recommendation for the transcription of national languages of Senegal, Decree 2005-981.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 89,
+    "text": "J\u00f3ola language varieties which are closely related to Eegimaa include Kujireray/Kuluunaay (from the village of Brin with 76% lexical similarity) and Gufi\u00f1amay (from the village of Afiniam with 74% lexical similarity (based on Lewis et al., 2014 eds.)).",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 90,
+    "text": "G\u00fataamay (from the village of Butam), Gulapaoray (from the village Djilapaor) and Gusiilay (ISO 639-3: bsl) from the village of Thionk Essil are also other languages related to Eegimaa.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 94,
+    "text": "Speakers of Eegimaa use the term G\u00fajjolaay (meaning J\u00f3ola) to refer to their language when they speak to each other, but Eegimaa to distinguish their J\u00f3ola variety from that of other J\u00f3ola peoples.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 95,
+    "text": "Eegimaa is an endangered language whose transmission to new generations has been declining significantly in the last decades.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 96,
+    "text": "It is important to understand the contact situation of Eegimaa, because some of the ritual names analysed in this paper come from other languages or from neighbouring communities.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 99,
+    "text": "Anton\u00edn Leopold Dvo\u0159\u00e1k (/ d(\u0259)\u02c8v\u0254\u02d0r\u0292\u0251\u02d0k, -\u0292\u00e6k / d(\u0259)-VOR-zha(h)k; Czech: [\u02c8anto\u0272i\u02d0n \u02c8l\u025bopolt \u02c8dvor\u031da\u02d0k]; 8 September 1841 \u2013 1 May 1904) was a Czech composer.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 100,
+    "text": "After Bed\u0159ich Smetana, he was the next Czech Romantic-era composer to achieve worldwide recognition.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 101,
+    "text": "Following Smetana's nationalist example, Dvo\u0159\u00e1k frequently employed aspects, specifically rhythms, of the folk music of Moravia and his native Bohemia.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 102,
+    "text": "Dvo\u0159\u00e1k's own style has been described as \"the fullest recreation of a national idiom with that of the symphonic tradition, absorbing folk influences and finding effective ways of using them\". [1]",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 105,
+    "text": "The first public performances of his works were in Prague in 1872 and, with special success, in 1873, when he was aged 31.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 106,
+    "text": "Seeking recognition beyond the Prague area, he submitted a score of his First Symphony to a prize competition in Germany, but did not win, and the unreturned manuscript was lost until rediscovered many decades later.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 107,
+    "text": "In 1874 he made a submission to the Austrian State Prize for Composition, including scores of two further symphonies and other works.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 109,
+    "text": "The prize was awarded to Dvo\u0159\u00e1k in 1874 [a] and again in 1876 and in 1877, when Brahms and the prominent critic Eduard Hanslick, also a member of the jury, made themselves known to him.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 110,
+    "text": "Brahms recommended Dvo\u0159\u00e1k to his publisher, Simrock, who soon afterward commissioned what became the Slavonic Dances, Op. 46.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 112,
+    "text": "Dvo\u0159\u00e1k's first piece of a religious nature, his setting of Stabat Mater, was premiered in Prague in 1880.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 113,
+    "text": "It was very successfully performed in London in 1883, leading to many other performances in the United Kingdom and United States. [2]",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 114,
+    "text": "In his career, Dvo\u0159\u00e1k made nine invited visits to England, often conducting performances of his own works.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 116,
+    "text": "Visiting Russia in March 1890, he conducted concerts of his own music in Moscow and Saint Petersburg. [3]",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 117,
+    "text": "In 1891 Dvo\u0159\u00e1k was appointed as a professor at the Prague Conservatory.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 120,
+    "text": "While in the United States, Dvo\u0159\u00e1k wrote his two most successful orchestral works: the Symphony From the New World, which spread his reputation worldwide, [4] and his Cello Concerto, one of the most highly regarded of all cello concerti.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 122,
+    "text": "But shortfalls in payment of his salary, along with increasing recognition in Europe and an onset of homesickness, led him to leave the United States and return to Bohemia in 1895.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 123,
+    "text": "All of Dvo\u0159\u00e1k's nine operas but his first have librettos in Czech and were intended to convey Czech national spirit, as were some of his choral works.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 124,
+    "text": "By far the most successful of the operas is Rusalka.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 125,
+    "text": "Among his smaller works, the seventh Humoresque and the song \"Songs My Mother Taught Me\" are also widely performed and recorded.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 126,
+    "text": "He has been described as \"arguably the most versatile ... composer of his time\". [5]",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 128,
+    "text": "Jens Otto Harry Jespersen or Otto Jespersen (Danish: [\u028ct\u02e2o \u02c8j\u025bsb\u0325\u0250sn\u0329]; 16 July 1860 \u2013 30 April 1943) was a Danish linguist who specialized in the grammar of the English language.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 131,
+    "text": "He was inspired by the work of Danish philologist Rasmus Rask as a boy, and with the help of Rask's grammars taught himself some Icelandic, Italian, and Spanish.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 133,
+    "text": "In 1881 he shifted his focus completely to languages, and in 1887 earned his master's degree in French, with English and Latin as his secondary languages.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 141,
+    "text": "He advanced the theories of Rank and Nexus in Danish in two papers: Sprogets logik (1913) and De to hovedarter af grammatiske forbindelser (1921).",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 142,
+    "text": "Jespersen in this theory of ranks removes the parts of speech from the syntax, and differentiates between primaries, secondaries, and tertiaries; e.g. in \"well honed phrase,\" \"phrase\" is a primary, this being defined by a secondary, \"honed\", which again is defined by a tertiary \"well\".",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 143,
+    "text": "The term Nexus is applied to sentences, structures similar to sentences and sentences in formation, in which two concepts are expressed in one unit; e.g., it rained, he ran indoors.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 144,
+    "text": "This term is qualified by a further concept called a junction which represents one idea, expressed by means of two or more elements, whereas a nexus combines two ideas.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 147,
+    "text": "Language: Its Nature, Development and Origin (1922) is considered by many to be his masterpiece.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 148,
+    "text": "Modern English Grammar on Historical Principles (1909 \u2013 1949), concentrated on morphology and syntax, and Growth and Structure of the English Language (1905) is a comprehensive view of English by someone with another native language, and still in print, over 70 years after his death and more than 100 years after publication.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 150,
+    "text": "In The Philosophy of Grammar (1924) he challenged the accepted views of common concepts in Grammar and proposed corrections to the basic definitions of grammatical case, pronoun, object, voice etc., and developed further his notions of Rank and Nexus.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 151,
+    "text": "In the 21st century this book is still used as one of the basic texts in modern Structural linguistics.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 152,
+    "text": "Mankind, Nation and Individual: from a linguistic point of view (1925) is one of the pioneering works on Sociolinguistics.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 155,
+    "text": "While in the U.S., he took occasion to study the country's educational system.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 156,
+    "text": "His autobiography (see below) was published in English translation as recently as 1995.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 157,
+    "text": "Jespersen was a proponent of phonosemanticism and wrote:",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 158,
+    "text": "\u201cIs there really much more logic in the opposite extreme which denies any kind of sound symbolism (apart from the small class of evident echoisms and \u2018onomatopoeia\u2019) and sees in our words only a collection of accidental and irrational associations of sound and meaning? ...",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 159,
+    "text": "There is no denying that there are words which we feel instinctively to be adequate to express the ideas they stand for.\u201d",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 160,
+    "text": "After his retirement in 1925, Jespersen remained active in the international linguistic community.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 161,
+    "text": "In addition to continuing to write, he convened and chaired the first International Meeting on Linguistic Research in Geneva in 1930, and acted as president of the Fourth International Congress of Linguists in Copenhagen in 1936.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 167,
+    "text": "Are you \u2014 do they still teach at Bahia on Sunday?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 169,
+    "text": "Oh yeah.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 170,
+    "text": "In fact I would have gone today, if it wasn't for my back.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 171,
+    "text": "Well I finally found some people there I can dance with.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 174,
+    "text": "To go there?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 177,
+    "text": "Besides, you, I mean if you're a guy, if \u2014",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 178,
+    "text": "If you're a woman, I mean, those guys'll be all over you.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 181,
+    "text": "Run along now, dear.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 183,
+    "text": "Well I don't necessarily mean, in a bad way, even though I'm sure there are a few there, I'm not dancing with guys.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 187,
+    "text": "But, but I remember, like I went there with this person, it's kind of funny.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 188,
+    "text": "Th- this person did not want to dance.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 189,
+    "text": "So she's just gonna watch.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 190,
+    "text": "So, every once in a while I'd get up and dance, and it's like, when I'd come back, I mean there was some guy there, sitting in my chair.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 192,
+    "text": "I'm thinking, God these guys don't waste any time.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 193,
+    "text": "I mean, you turn your back and there's somebody moving in.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 194,
+    "text": "I mean I don't know if they \u2014",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 197,
+    "text": "Learn some lam- lambada.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 201,
+    "text": "Yeah, you guys could be partners.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 204,
+    "text": "Well I don't know if I told you, told you that story about that woman, who uh, went after that guy there?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 207,
+    "text": "Uh, after the class is over w- over with, I'm sitting down at a table, there's a woman from \u2014 who was in the class, and two men, sitting to my right, is a table with two women there.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 209,
+    "text": "On the last night \u2014",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 210,
+    "text": "Oh I think you told me.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 215,
+    "text": "And the woman was just looking at him, making eyes, then she went out there, got on her knees, in front of him, in this skirt that's this short, takes her hands, and goes along his toes, and then up, and is just doing like that.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 217,
+    "text": "I figured, oh, they must know each other.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 223,
+    "text": "And, they did that for the whole dance, and I mean, she was d- all kind of suggestive stuff, and touching him and everything, people would like cheering, and clapping, \"go for it\".",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 224,
+    "text": "And all this kind of thing?",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 227,
+    "text": "At a \u2014",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 228,
+    "text": "At the table with her woman friend.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 231,
+    "text": "This is like \u2014 so I was thinking, this woman's sitting about as far away from me as Jamie is.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 233,
+    "text": "I wonder how long it was gonna take the guys in this club to move in on her.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 235,
+    "text": "What, you didn't ask her to dance?",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 236,
+    "text": "Not Miles, he's just in daze.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 237,
+    "text": "Well I was still trying to figure out, surely they must know each other, I mean, why wasn't he sitting at her table?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 240,
+    "text": "The same guy who got his \u2014 the same guy who's \u2014",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 243,
+    "text": "No, a random guy, who was like sitting about where you are.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 247,
+    "text": "So uh, he comes over there, and is talking with that woman I don't know about what, but then like ten minutes later, she and her friend are over at their table.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 248,
+    "text": "And then, twenty minutes later, they were kinda like all over each other.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 249,
+    "text": "You know, kissing, et cetera, et cetera.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 250,
+    "text": "And I was thinking, it looks like these people aren't going home alone tonight.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 253,
+    "text": "No wonder they forbid this dance.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 254,
+    "text": "So \u2014",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 255,
+    "text": "Oh my God, what a story.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 257,
+    "text": "Yeah, maybe you shouldn't.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 263,
+    "text": "Uh, she used to go over and read a book or something.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 265,
+    "text": "That was for sure.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 266,
+    "text": "But uh, once you understand it, you know, you, you're interested in getting right in, and going after it.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 268,
+    "text": "I really oughta call, at least Reg Barr, and ask if uh, he's still speaking to me.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 273,
+    "text": "Well, he came over to you all smiles, I noticed.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 275,
+    "text": "Well, we've known each other for thirty-some years, why wouldn't he?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 276,
+    "text": "But a- anyway, um, I was so glad that he opened up on this disclosure bit.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 277,
+    "text": "Because it was Burns that's been objecting to our having it.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 278,
+    "text": "Oh?",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 280,
+    "text": "So when he opened up on that, and she followed through, and told about her husband, you know?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 281,
+    "text": "Not necessarily that she would approve of it, but at least she wasn't disapproving.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 283,
+    "text": "Of it.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 289,
+    "text": "And you know, he must have been thinking, when he said he wasn't a political appointee, he must have been associating his relationship with Steitler.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 290,
+    "text": "Oh.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 293,
+    "text": "In his thinking.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 294,
+    "text": "I don't know how else he could have done it.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 295,
+    "text": "That topples over.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 297,
+    "text": "Oh?",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 298,
+    "text": "He said, I loved your hum- humor, uh, and I love you, but, I am not a political appointee.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 300,
+    "text": "And I said, Oh? How did you get on the board?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 302,
+    "text": "Everybody on there is an app- political appointee, that wasn't the point.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 303,
+    "text": "The point was, I could have mentioned what was in the paper about him, that he was related and, you know, had business with Steitler, and I just said, and there's Doctor Duvall, you know?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 304,
+    "text": "And then I went to Rotus, who's a seasoned politician, if there ever was one.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 308,
+    "text": "I said, I'll apologize next time, and I'm gonna make hay out of it, don't you worry.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 309,
+    "text": "I wanna know how you birds got on that board, if you're not political appointees.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 311,
+    "text": "Oh my.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 313,
+    "text": "From seed?",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 314,
+    "text": "Yes, that's how I've \u2013",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 316,
+    "text": "Well \u2013",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 317,
+    "text": "There's no proble-.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 319,
+    "text": "Soon as the b-",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 322,
+    "text": "I l- I learned that one time the \u2013",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 323,
+    "text": "I learned it just went down.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 328,
+    "text": "Well, I think it was Barbara that has some seeds.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 339,
+    "text": "I think you \u2013 I think you gave him some herb of some kind.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 347,
+    "text": "I have a lot of dried or- oregano.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 349,
+    "text": "Is your cigarette out, everybody's?",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 350,
+    "text": "Yeah, it's out.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 351,
+    "text": "You smoked it down into the cork, didn't you?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 354,
+    "text": "Well, yeah, you don't like that, do you, but \u2013",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 356,
+    "text": "It's \u2013 it's there, might as well smoke it.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 357,
+    "text": "Oh.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 360,
+    "text": "Mr. Chief Justice, may it please the Court:",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 361,
+    "text": "In September 1975 the Petitioner was arrested when he tried to steal a coat from a department store.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 363,
+    "text": "Had Petitioner pled guilty to that offense or been convicted of it after trial, he could have received a maximum sentence of one year in jail.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 367,
+    "text": "Instead, he raised an insanity defense, claiming that because he was mentally ill at the time he tried to steal the coat he should not be blamed for his act.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 368,
+    "text": "The Government did not contest this claim and the trial court found, after a stipulated trial, that the Petitioner was not guilty by reason of insanity.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 369,
+    "text": "On the basis of this acquittal and on this basis alone, the Petitier was -- Petitioner was ordered committed indefinitely to a mental hospital.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 370,
+    "text": "That is, he was ordered confined until he could prove that he was not mentally ill and dangerous.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 371,
+    "text": "P- Petitioner still remains confined in the hospital on the basis of that commitment, even though more than seven years have now passed since his initial incarceration and more than six years have passed since the time he would have necessarily been released had he been convicted rather than acquitted.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 372,
+    "text": "Conceivably, he will remain committed in the hospital for the rest of his life.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 373,
+    "text": "Petitioner contends that whatever the validity of his kinitial commitment to the hospital, once he had been confined there for longer than he could have been incarcerated upon conviction, his commitment became an indefinite one.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 374,
+    "text": "And thus, the Government was constitutionally required to prove the need for his commitment by clear and convincing evidence, something which the Government has yet to do with respect to Mr. Jones.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 376,
+    "text": "Mr. Wasserstrom, you're not challenging, as I understand it, the -- the initial commitment.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 377,
+    "text": "The only question, if I understand your position correctly, that you raise is whether he must be released at the time that the sentence period would have expired under the criminal statute, is that right?",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 378,
+    "text": "Our position is, Your Honor, that he has to be released at that time unless the Government can at that time prove his commitability by the standards required.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 379,
+    "text": "And you are not challenging, then, the, uh, standard or burden of proof at the time of his commitment?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 382,
+    "text": "Whatever reasons there are that might have init- -- have vali- -- have justified his initial commitment, those reasons would have justified only a commitment that could have lasted, without the Government meeting a burden of proof, for as long as he could have been incarcerated upon conviction --",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 383,
+    "text": "If his initial commitment is not punitive, then how is the statutory period of, uh, time that he could serve on the criminal charge relevant?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 384,
+    "text": "Well, we think the only justifications that could, the only justifications that could, um, that could countenance that initial commitment are punitive in nature, that is, are a kind of punitive rationale.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 385,
+    "text": "And so, to -- for us to agree with your position we would have to conclude that his initial commitment was punitive?",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 386,
+    "text": "Well, Your Honor, I don't think that it's terribly important whether the word \"punitive\" is used, but I do think that any kinds of justifications which would justify the initial commitment are what I would call backward looking justifications, that is, justifications that do turn on the fact that he, it -- was found to have committed a criminal act beyond a reasonable doubt.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 387,
+    "text": "And whether they're treated as purely punitive or not doesn't seem to me is, is, is, is important, or the label that we attach to them it doesn't seem to me is important.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 388,
+    "text": "The point is, though, those rationales all do turn on the nature of his act, and his act is one which, we submit, justifies confinement only for a year.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 389,
+    "text": "But hasn't this Court, as well as the United States Court of Appeals in the D.C. Circuit, said there's no rational connection between the possible sentence and the possible length of stay after an acquittal, not guilty by reason of insanity?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 390,
+    "text": "I believe that the law in the United States Court of Appeals in Brown against the United States and in Wade v. Jacobs, in both of those cases the Court suggested that there is a relationship between the sentence that might have been imposed and the length that the commitment can persist without the Government proving, uh, proving commitability under civil commitment standards.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 391,
+    "text": "I don't think that this Court has, has uh, has addressed that question, and I then think this is the first case that raises it.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 393,
+    "text": "Well, excuse me.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 394,
+    "text": "Well, it is true in Lynch v. Overholser this Court suggested certain, uh, rationales for a commitment, but it didn't then go on to say whether those rationales were ones which would justify an indefinite commitment or simply one that would persist as long as the sentence that might have been imposed.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 395,
+    "text": "And it's our view that those rationales, whether you call them punitive or not, are, are all ones which evaporate once the accou- -- once the insanity acquittee has been confined for as long as he could have been confined if he had been convicted.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 396,
+    "text": "Does your position depend at all on whether or not the initial crime was a crime of violence?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 397,
+    "text": "Uh, suppose this had been a street mugging, for example?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 398,
+    "text": "Well, of course, the more serious the crime, the longer the maximum sentence that could have been imposed and the more distant, uh, the rights that we're talking about, the more distant in time the rights we're talking about would become available.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 402,
+    "text": "Your honors, if I may, I'd like to start by addressing proposition of law number three.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 403,
+    "text": "In proposition of law number three, we have an ultimate finding of fact which was resolved in favor of Darnell Hurt.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 404,
+    "text": "This finding of fact was in regard to a provocation mitigator, um, on the voluntary manslaughter charge.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 405,
+    "text": "Darnell Hurt had asked for the provocation mitiger- mitigator to apply to all offenses which he was charged, which includes the felonious assault, and indirectly then he also requested it, um, for the felony murder charge as well.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 406,
+    "text": "The provocation mitigator is identical for the voluntary manslaughter as well as the felonious assaults and felony murder.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 407,
+    "text": "We believe that on retrial, collateral estoppel would prevent retrial without regard for the jury's prior finding in Hurt's favor, that ther- that the provocation mitigator existed, that he was acting under serious provocation.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 408,
+    "text": "In fact, at the trial, the State, and it can be found in the transcript at pages 774 and 775, admitted as much and conceded so in its closing argument by stating to the jury that the victim was coming into this apartment.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 409,
+    "text": "He was coming in hot and he pulled out his firearm.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 410,
+    "text": "And here comes Melvin Dobson arriving at the scene to the rescue of his daughter.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 411,
+    "text": "And that incenses him, Hurt, to the point where he uses deadly force.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 414,
+    "text": "The State of Ohio had then directed the jury to find these provocation mitigators, which it did.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 415,
+    "text": "In looking at Green versus United States and the courts, the high court out of the state of Texas and the federal circuits in Kennedy versus Washington on this constitutional issue, I believe that the authority uh exists to find that collateral estoppel would preclude the defendant from having to prove these mitigators a second time to a different jury because he preserved the issue by requesting the jury instruction for the mitigators on all of the applicable counts, and he didn't request that the jury -- or concede to permit the jury to be discharged without considering those mitigators, when the jury didn't consider them and the additional counts, it acted almost as an applied acquittal or an applied um finding towards this affirmative defense.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 416,
+    "text": "The high court in Texas in ex parte Jimmy Dean Watkins agreed with that.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 417,
+    "text": "And it indicated that in any additional trial, once a jury finds those provocation mitigators, that it can't be required to find them again.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 418,
+    "text": "Additionally, in the Kennedy versus Washington uh matter, the Federal Circuit Court stated that the Green versus United States implied acquittal would generally apply in cases where the provocation mitigator was at issue.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 421,
+    "text": "It made a specific finding for the provocation mitigator.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 423,
+    "text": "Counsel, um, shouldn't the arguments related to Proposition three B, are they ripe for for ruling?",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 424,
+    "text": "Shouldn't these arguments be made at the -- at the trial court, given the fact that this was remanded?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 425,
+    "text": "So, Your Honor, this was remanded for a retrial and it's remanded on the grounds of double jeopardy through the prong of collateral estoppel.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 426,
+    "text": "And under double jeopardy, not only is an individual precluded from being convicted twice, or to stand trial twice for an offense, he was already acquitted of, he's also precluded from having to actually stand trial to go back to trial for a second time when the acquittal was already made.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 428,
+    "text": "Um, so where the murderer was already negated by the findings for the -- the mitigators, we believe that it is ripe at this point um prior to new trial, that this court rule on this and preclude um the trial court from requiring that he face the murder charges again.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 430,
+    "text": "I mean, how can they be ripe?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 431,
+    "text": "The proble-, uh, excuse me, the uh -- the self defense issues uh we believe are ripe first and foremost in proposition.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 432,
+    "text": "41: The Politics of Fear: How It Manipulates Us to Tribalism (Javanbakht)",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 433,
+    "text": "By Arash Javanbakht",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 434,
+    "text": "President Barack Obama walks away from the lectern with Vice President Joe Biden after making a statement about the mass shooting in Orlando, Fla., June 16, 2016.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 436,
+    "text": "The cruel murder of 50 people in New Zealand was another tragic reminder of how humans are capable of heartlessly killing their own kind just based on what they believe, how they worship, and what race or nationality they belong to.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 437,
+    "text": "There is a longstanding history of the fear of \u201cthe others\u201d turning humans into illogical ruthless weapons, in service to an ideology.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 441,
+    "text": "Danger and war are as old as human history, and so are politics and religion.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 443,
+    "text": "Fear is a very strong tool that can blur humans\u2019 logic and change their behavior.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 444,
+    "text": "I am a psychiatrist and neuroscientist specializing in fear and trauma, and I have some evidence-based thoughts on how fear is abused in politics.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 446,
+    "text": "Like other animals, we humans can learn fear from experience, such as being attacked by a predator.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 447,
+    "text": "We also learn from observation, such as witnessing a predator attacking another human.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 451,
+    "text": "It is adaptive: Parents and wise old men told us not to eat a special plant, or not to go to an area in the woods, or we would be hurt.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 452,
+    "text": "By trusting them, we would not die like a great-grandfather who died eating that plant.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 456,
+    "text": "Evidence from cultural neuroscience shows that our brains even respond differently at an unconscious level simply to the view of faces from other races or cultures.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 457,
+    "text": "At a tribal level, people are more emotional and consequently less logical: Fans of both teams pray for their team to win, hoping God will take sides in a game.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 458,
+    "text": "On the other hand, we regress to tribalism when afraid.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 460,
+    "text": "Tribalism is the biological loophole that many politicians have banked on for a long time: tapping into our fears and tribal instincts.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 462,
+    "text": "The typical pattern is to give the other humans a different label than us, and say they are going to harm us or our resources, and to turn the other group into a concept.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 463,
+    "text": "It does not have to necessarily be race or nationality, which are used very often.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 464,
+    "text": "It can be any real or imaginary difference: liberals, conservatives, Middle Easterners, white men, the right, the left, Muslims, Jews, Christians, Sikhs.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 465,
+    "text": "The list goes on and on.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 466,
+    "text": "When building tribal boundaries between \u201cus\u201d and \u201cthem,\u201d some politicians have managed very well to create virtual groups of people that do not communicate and hate without even knowing each other: This is the human animal in action!",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 467,
+    "text": "Fear is illogical and often dumb",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 468,
+    "text": "Very often my patients with phobias start with: \u201cI know it is stupid, but I am afraid of spiders.\u201d",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 469,
+    "text": "Or it may be dogs or cats, or something else.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 470,
+    "text": "And I always reply: \u201cIt is not stupid, it is illogical.\u201d",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 473,
+    "text": "One is that logic is slow; fear is fast.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 474,
+    "text": "In situations of danger, we ought to be fast: First run or kill, then think.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 475,
+    "text": "Some people are afraid of spiders, others of snakes or even cats and dogs.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 477,
+    "text": "I always say the U.S. media are disaster pornographers \u2013 they work too much on triggering their audiences\u2019 emotions.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 479,
+    "text": "When one person kills a few others in a city of millions, which is of course a tragedy, major networks\u2019 coverage could lead one to perceive the whole city is under siege and unsafe.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 480,
+    "text": "If one undocumented illegal immigrant murders a U.S. citizen, some politicians use fear with the hope that few will ask: \u201cThis is terrible, but how many people were murdered in this country by U.S. citizens just today?\u201d",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 481,
+    "text": "Or: \u201cI know several murders happen every week in this town, but why am I so scared now that this one is being showcased by the media?\u201d",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 484,
+    "text": "There is a reason that the response to fear is called the \u201cfight or flight\u201d response.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 485,
+    "text": "That response has helped us survive the predators and other tribes that have wanted to kill us.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 486,
+    "text": "But again, it is another loophole in our biology to be abused to turn on our aggression toward \u201cthe others,\u201d whether in the form of vandalizing their temples or harassing them on the social media.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 487,
+    "text": "\u201cDesecrated Graves in the Old Jewish Section of the Cemetery, Vienna\u201d by Scott Rettberg is licensed under CC BY 2.0",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 488,
+    "text": "When ideologies manage to get hold of our fear circuitry, we often regress to illogical, tribal and aggressive human animals, becoming weapons ourselves \u2013 weapons that politicians use for their own agenda.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 490,
+    "text": "This essay originally appeared in The Conversation.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 491,
+    "text": "The Politics of Fear: How It Manipulates Us to Tribalism by Arash Javanbakht is licensed under a Creative Commons Attribution-NonCommercial 3.0 International License.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 493,
+    "text": "By Aaron Swartz",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 494,
+    "text": "#systemanalysis, #proposal, #technology, #automotiveindustry, #logos, #research, #sharedvalues #cognitivebias",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 497,
+    "text": "The General Motors plant in Fremont was a disaster.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 498,
+    "text": "\u201cEverything was a fight,\u201d the head of the union admits.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 499,
+    "text": "\u201cThey spent more time on grievances and on things like that than they did on producing cars.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 503,
+    "text": "\u201cOne of the expressions was, you can buy anything you want in the GM plant in Fremont,\u201d adds Jeffrey Liker, a professor who studied the plant.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 505,
+    "text": "During breaks, during lunch time, if you want to gamble illegally\u2014any illegal activity was available for the asking within that plant.\u201d",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 506,
+    "text": "Absenteeism was so bad that some mornings they didn\u2019t have enough employees to start the assembly line; they had to go across the street and drag people out of the bar.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 507,
+    "text": "When management tried to punish workers, workers tried to punish them right back: scratching cars, loosening parts in hard-to-reach places, filing union grievances, sometimes even building cars unsafely.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 510,
+    "text": "But the very next year, when Toyota was planning to start its first plant in the US, it decided to partner with GM to reopen it, hiring back the same old disastrous workers into the very same jobs.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 512,
+    "text": "Toyota flew this rowdy crew to Japan, to see an entirely different way of working: The Toyota Way.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 513,
+    "text": "At Toyota, labor and management considered themselves on the same team; when workers got stuck, managers didn\u2019t yell at them, but asked how they could help and solicited suggestions.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 516,
+    "text": "\u201cAnd it might sound flowery to say 25 years later, but they had had such a powerful emotional experience of learning a new way of working, a way that people could actually work together collaboratively \u2014 as a team.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 518,
+    "text": "Grievances and absenteeism fell away and workers started saying they actually enjoyed coming to work.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 519,
+    "text": "The Fremont factory, once one of the worst in the US, had skyrocketed to become the best.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 520,
+    "text": "The cars they made got near-perfect quality ratings.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 522,
+    "text": "It wasn\u2019t the workers who were the problem; it was the system.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 527,
+    "text": "Instead, a careful structure has been built: car parts roll down on a conveyor belt, each worker does one step of the process, everything is carefully designed and routinized.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 528,
+    "text": "Order out of chaos.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 529,
+    "text": "And when the system isn\u2019t working, it doesn\u2019t make sense to just yell at the people in it\u2014any more than you\u2019d try to fix a machine by yelling at the gears.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 530,
+    "text": "True, sometimes you have the wrong gears and need to replace them, but more often you\u2019re just using them in the wrong way.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 531,
+    "text": "When there\u2019s a problem, you shouldn\u2019t get angry with the gears\u2014you should fix the machine.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 533,
+    "text": "Even if it\u2019s an organization of just you, it\u2019s still helpful to think of it as a kind of machine.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 535,
+    "text": "For example, let\u2019s say you want to build a treehouse in the backyard.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 536,
+    "text": "You\u2019re great at sawing and hammering, but architecture is not your forte.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 537,
+    "text": "You build and build, but the treehouses keep falling down.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 538,
+    "text": "Sure, you can try to get better at architecture, develop a better design, but you can also step back, look at the machine as a whole, and decide to fire yourself as the architect.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 539,
+    "text": "Instead, you find a friend who loves that sort of thing to design the treehouse for you and you stick to actually building it.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 540,
+    "text": "After all, your goal was to build a treehouse whose design you like\u2014does it really matter whether you\u2019re the one who actually designed it?",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 541,
+    "text": "Or let\u2019s say you really want to get in shape, but never remember to exercise.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 544,
+    "text": "Life isn\u2019t a high school exam; you don\u2019t have to solve your problems on your own.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 545,
+    "text": "In 1967, Edward Jones and Victor Harris gathered a group of college students and asked them to judge another student\u2019s exam (the student was a fictional character, but let\u2019s call him Jim).",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 546,
+    "text": "The exam always had one question, asking Jim to write an essay on Fidel Castro \u201cas if [he] were giving the opening statement in a debate.\u201d",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 548,
+    "text": "You\u2019re on the 236th-level Kaiserstrasse moving sidewalk when you see her.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 549,
+    "text": "You\u2019re leaning on the railing, waiting to ask Derya about a job, watching the glittering stream of mites that arc over half the sky \u2014 flying up to rewind their nanosprings in the stratospheric sunlight, flying down to make Frankfurt run.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 552,
+    "text": "Someone\u2019s hung it up here \u2014 a hundred meters of clean gray and green twentieth-century modernism, plucked up from the river Main and suspended in the chilly air 2,360 meters up, between a lump of wooded parkland and a cluster of antique subway cars.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 553,
+    "text": "She\u2019s wearing a 1950s sundress and a broad-brimmed hat, and it\u2019s like an essay on the last century \u2014 the austere steel bridge, the bright blobs of subway graffiti, and her yellow dress, flapping against her legs as she climbs over the bridge\u2019s rail.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 555,
+    "text": "She\u2019s a strawberry blonde, slim, her skin blank and virginal as new butter.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 556,
+    "text": "She\u2019s beyond the rail now, hanging out over the mountain - high drop.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 557,
+    "text": "Thin translucent shadows move across her \u2014 the shadows of the neosilk-and-nanotube filaments that hang the city from the hundreds of five-kilometer-high towers that encircle it.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 558,
+    "text": "(A civic agent notices you noticing, and attaches itself to your infospace, whispering statistics \u2014",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 559,
+    "text": "\u201cEach object\u2019s suspension must weather a class 5 hurricane and the destruction of 80% of the towers\u201d \u2014",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 561,
+    "text": "\u201cAverage age 62, birth rate 0.22, net immigration of half a million a year\u201d \u2014",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 562,
+    "text": "\u201cCurrent personal squatright: 311 cubic meters per resident\u201d \u2014",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 563,
+    "text": "until you brush it away.)",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 564,
+    "text": "You\u2019re watching her lean out.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 567,
+    "text": "You remember your first trip to the upper levels: leaning over the edge into the angry swarm of mites, whirring and buzzing warnings and shoving you back like a million mosquito chaperones.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 568,
+    "text": "Everyone tries it once \u2014 Except that there aren\u2019t any mites around her.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 570,
+    "text": "Hot, animal fear surges in your chest.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 571,
+    "text": "She looks up at you and, across the gap of forty meters, smiles a brilliant, heartbreaking smile.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 574,
+    "text": "\u201cFucking airsurfers,\u201d says Derya.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 575,
+    "text": "He steps off the moving sidewalk near you: tall, hook-nosed, the fashionable whorls of pox and acne making constellations of his cheeks and chest; the glowing, formal tattoos of his committees and lifebrands adorning his massive triceps.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 577,
+    "text": "Derya, of all people, hearing you scream!",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 578,
+    "text": "He gives you a hooded look.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 579,
+    "text": "\u201cThey infect themselves with some designer virus -",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 580,
+    "text": "it lets them hack the city\u2019s person-recognition systems.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 583,
+    "text": "She\u2019s swept past the whalelike oval of the public pool on the 202nd, past the sloping mandala of the Google of offices on the 164th.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 584,
+    "text": "At the 131st, below her, is the old Stock Exchange, hung upside-down now as a hipster den.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 585,
+    "text": "Now the mites are finally closing in.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 588,
+    "text": "She waves, antlike, then crawls through a dormer window.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 595,
+    "text": "The minute enough people find anticontributive behavior cool, the party\u2019s over \u2014",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 598,
+    "text": "\u201cYou even talk to those people -",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 599,
+    "text": "are you paying attention? \u2014",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 601,
+    "text": "You won\u2019t work, you won\u2019t party, you\u2019ll be defriended by every one of your tribes.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 611,
+    "text": "You realize: no mites.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 613,
+    "text": "You walk through empty, miteless rooms, stepping around light fixtures.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 618,
+    "text": "\u201cYou want it?\u201d she says.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 625,
+    "text": "It was pretty much the first thing he told us when, as first years, we were all bunched together in the unfamiliar dusty classroom.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 626,
+    "text": "When, a couple of weeks later we were invited over to his house we saw that this was not an idle remark.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 627,
+    "text": "Where our bedroom walls were decorated with posters of pop stars and footballers, Steven had diagrams setting out tooth implementations, anatomical drawings of the jaw with brightly coloured nerves, muscle, blood vessels, bones, and, of course, teeth.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 628,
+    "text": "Where we had shelves of plastic dinosaurs and superhero figurines from cornflake boxes, Steven had plaster casts of jawbones, gums and teeth grinning down at us.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 631,
+    "text": "\u201cThey sort of tolerate it.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 632,
+    "text": "But Dad says they\u2019re a sort of collection, and too expensive for me to play with.\u201d",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 633,
+    "text": "Of course, we tried to pick the locks, but the spikes and saws and drillheads remained \u2014 tantalisingly \u2014 out of reach.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 635,
+    "text": "We all had our own interests \u2014 drawing, electronics, collecting beer caps \u2014 that each appeared obscure to anyone else.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 636,
+    "text": "DIY Dentistry was just something that had never crossed our horizon before.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 637,
+    "text": "And if Steven didn\u2019t see it as weird, or no weirder than Andy showing us his Eastern-Block beer caps all laid out neatly on cork boards with little hand-written labels, why should it bother us?",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 640,
+    "text": "Besides, Steven had some really good stuff: sweets that stained your teeth bright red \u2014 well, technically, not your teeth, just the plaque, but the result was often the same.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 642,
+    "text": "Well, most of it anyway.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 643,
+    "text": "He had effervescent tablets that turned the canteen drinking water into that exact same pink mixture that the dentist gave you to rinse your mouth out after scraping around inside, and guaranteed to make the other kids splutter and spit it out when the taste slowly percolated through and met the memory of their last checkup.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 644,
+    "text": "Then there was the event that became the rite of passage into our group of misfits and outcasts: making a mould of your teeth.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 645,
+    "text": "It was inevitable that one of us, seeing the plaster casts on the shelf by Steven\u2019s bed would ask how they were done.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 646,
+    "text": "It was just as inevitable that a few minutes later, Steven would be mixing up various powders and liquids, and pouring them into a horse-shoe shaped contraption.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 649,
+    "text": "It was vaguely uncomfortable, and appeared sufficiently disturbing that we all volunteered each other in turn until, at last, Andy said he was game.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 651,
+    "text": "The hardest part was probably to overcome the gagging reflex that set in when you bit down into the acrid resin jelly and it flowed out and up and around, over teeth, gums and tongue.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 652,
+    "text": "Your nose filled with what you imagined were fumes from the warm paste.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 654,
+    "text": "Things generally got better when Steven reminded you that you could actually breathe, and swallow, normally.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 655,
+    "text": "He watched the second hand trotting round the dial of his watch mouthing the quarters, before poking the setting goo to check its consistency.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 656,
+    "text": "Then, when he gave you the nod, you tried to prise your jaws apart.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 657,
+    "text": "As the seal around your gums and teeth was pretty solid, you thought it would never come off, as the others giggled at your expressions and grimaces.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 658,
+    "text": "Steven jiggled the handle that stuck out beyond your front teeth like some metallic duck\u2019s bill, turning and twisting it most professionally and murmuring encouragements.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 659,
+    "text": "And, then, with an awful sucking slurp, it came free.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 660,
+    "text": "The initiated then revelled in retelling the gross sensation of having this evil-smelling plastic slug invade your mouth, while the others waited their turn with mixed trepidation and excitement.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 664,
+    "text": "It get even less exciting when he said we\u2019d have to wait an hour while the plaster set real solid.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 665,
+    "text": "But the next time we visited his room we got to marvel at our toothy grins labelled and lined up on the shelf.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 666,
+    "text": "We were all perfectly happy with the result, even wanting one as a trophy until Steven passed an expert eye over them, pointing out here a gap, here a filling, and there a completely misaligned incisor.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 675,
+    "text": "I understood it was an Oath to ALL of our people.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 676,
+    "text": "Politicians profess an Oath to this nation but once in office pursue their party agenda and reward their voters.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 677,
+    "text": "As President, I will serve ALL of the people in America, guided by the Constitution.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 680,
+    "text": "When I was a young man in Air Force ROTC I was chosen to attend a unique Pilot Training Program called Euro- NATO Joint Jet Pilot Training.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 683,
+    "text": "In those days it was all or nothing.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 684,
+    "text": "If you graduated you were assigned a fighter, if you were not quite fighter pilot material you had no response to fly another aircraft, you were washed out.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 686,
+    "text": "To make a difference in America you must have the \"Bully Pulpit\" and speak to the People.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 690,
+    "text": "Why did you choose to run in the Republican Party?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 692,
+    "text": "In those days I believed there was a difference in the parties.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 693,
+    "text": "Today, like many Americans, I am skeptical.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 697,
+    "text": "In order to be invited to the debates, we must raise money and poll nationally.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 699,
+    "text": "Recently we were listed in New Hampshire and nationally with Politics1.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 702,
+    "text": "After that, I may reconsider.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 703,
+    "text": "Other than yourself, which candidates have you supported for president in previous campaigns?",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 704,
+    "text": "Reagan in 80 and 84, [George H. W.] Bush in 88 and 92, [Phil] Gramm in 96, [George W.] Bush in 2000 and, Romney in 08.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 706,
+    "text": "Specifically, what would you have done differently?",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 708,
+    "text": "His use of the Presidency to further this agenda has in many ways been unconstitutional.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 709,
+    "text": "Specifically, altering law once it is passed to accommodate his voting blocs.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 710,
+    "text": "His direction to Eric Holder to enforce some laws and not others is another example.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 712,
+    "text": "If elected, what would constitute a successful presidency for you?",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 715,
+    "text": "Implementing a Tax System that allows working Americans making under $ 250,000 to keep all of their money.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 716,
+    "text": "Closing Loopholes and putting in place a system that is transparent and works.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 717,
+    "text": "Passing a Living Wage program lifting people out of poverty.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 719,
+    "text": "What individuals would you like to see in a Hill administration?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 723,
+    "text": "Anything else you would like to add?",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 727,
+    "text": "As President, I intend to keep that promise!",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 730,
+    "text": "Attorney Robert Sarvis, the Libertarian Party's nominee for Governor of Virginia, answered five questions submitted via e-mail by accredited Wikinews reporter William Saturn.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 732,
+    "text": "The latest Newsmax / Zogby poll from late September placed him at 13 percent, 14 points behind Republican Party nominee Ken Cuccinelli, Virginia's Attorney General, and 19 points behind Democratic Party nominee Terry McAuliffe, the former Democratic National Committee chairman, with 24 percent undecided.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 733,
+    "text": "Whoever wins election on November 5, 2013, would replace outgoing governor Bob McDonnell.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 734,
+    "text": "On his campaign website, Sarvis notes he favors parental school choice through student vouchers, simplification of Virginia's Tax Code, US Second Amendment - gun - rights, same-sex marriage, and reform of the state's drug laws.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 737,
+    "text": "What is the most important aspect of your background that voters should know about?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 738,
+    "text": "I am the only candidate born and raised in Virginia, but also the only candidate who embodies both physically and philosophically the growing diversity of the commonwealth.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 739,
+    "text": "(I am mixed-race (half-Chinese) and in an interracial marriage.)",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 740,
+    "text": "I am the only candidate who has studied both economics and law, and the only candidate with a background in technology entrepreneurship.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 741,
+    "text": "Because of my academic and professional background, I understand the issues and challenges facing Virginia much better than the other candidates, and I am offering real solutions that can be appreciated across the political spectrum.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 744,
+    "text": "What would you have done differently than him?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 747,
+    "text": "More recently, he erred in accepting a transportation bill that had huge flaws and huge tax increases, rather than prioritizing spending and seeking more rational, efficient, decentralized transportation decision-making.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 750,
+    "text": "Compared to previous third party candidates at the gubernatorial level, you have done exceptionally well in opinion polling.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 751,
+    "text": "What do you attribute that success to?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 752,
+    "text": "Voters see the two-party system for the sham it has become.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 754,
+    "text": "Voters see the two major party nominees as exemplifying what is worst about their respective parties, and they want something better.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 755,
+    "text": "Voters who meet me and hear me speak know that I am sincere, know that I understand the issues deeply and have workable solutions, and know that I stand on principle against cronyism and corporatism and in favor of the rule of law and the public interest.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 756,
+    "text": "People like the fact that I stand for a Virginia that is both Open-minded and Open for Business.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 757,
+    "text": "If elected governor, how will you be able to implement your agenda while dealing with a hostile legislature?",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 758,
+    "text": "There are precedents of independent governors dealing effectively with the legislature, and indeed a wise third-party governor can have greater effectiveness than a major party governor.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 760,
+    "text": "Working together with both Republicans and Democrats, we can get the good aspects of each party while rejecting the bad parts of both.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 761,
+    "text": "Moreover, electing a third-party governor represents a repudiation of politics as usual, and the major party legislators will face changed constraints and incentives, meaning that much more is possible than many people assume, especially with strong leadership.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 762,
+    "text": "Which previous Virginia Governor(s) do you most admire and why?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 767,
+    "text": "Image: Sarvis for Governor.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 768,
+    "text": "Virginia, highlighted in red.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 769,
+    "text": "Image: Huebi.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 778,
+    "text": "It was a surprise for us to learn that apparently a decision was reached, perhaps by the judge that the letters are the property of Isabelle.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 779,
+    "text": "Michel advised her on May 25th as follows: \"There is a grave legal question involved as to whether or not these letters are the property of your mother's estate and an appropriate legal action is contemplated to determine such question.\"",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 780,
+    "text": "It is our considered opinion: Williamson should have sent them to the owner's daughter as a very personal matter or auctioned them off when he sold Mrs. Phillips's things on the auction block.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 782,
+    "text": "He sat on them 'til some reporter's warned him that they were hot merchandise.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 783,
+    "text": "Then with the idea of seeking cover made a judge (apparently ignorant of the law) appoint an administrator for Mrs. Phillips's estate for stolen merchandise held in posession of acourt appointed guardian of Mrs. Phillips.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 784,
+    "text": "To cap it all he permitted publication of these stolen letters by the press, although they were ordered by him to be under lock and key.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 786,
+    "text": "A reporter from the Cleveland Press phoned on Monday last.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 787,
+    "text": "He said that he wanted to check on a statement made by Williamson, since he claimed that while he was Mrs. P's guardian he had never heard from Isabelle.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 788,
+    "text": "We said; \"No comment\".",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 790,
+    "text": "On Dec. 6th 1954 she had a power of attorney duly executed and witnessed by our attorney in Recine, Wis. in favor of Maud Gorham of Marion, Ohio especially to deal in all matters pertaining to Carrie Fulton Phillips.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 791,
+    "text": "We have not seen the Press article of this week, nor one the Marion Star or any Columbus paper might have had, covering an interview with Williamson.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 792,
+    "text": "If he does not leave Isabelle out of all of this he will have to suffer the consequences.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 795,
+    "text": "The mental and heart suffering caused by this S.O.B to Isabelle is very deep, I can assure you, John.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 796,
+    "text": "She is sick & in doctor's continual observation and care.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 797,
+    "text": "If there are no live debts to be satisfied and if the only assets in the reopened estate administrated by Michel are these stolen letters, now apparently determined to be the property of Isabelle, why on that decision alone, cannot these letters be surrendered and the estate be closed because of lack of assets.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 798,
+    "text": "In that event, if you can succeed in getting that done, we would like to have the letters surrendered to you for destruction or surrender to the Harding family, as a possible value in checking the accuracy of any published stuff in the future.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 799,
+    "text": "If the Court insists on these letters being an asset and refuses to close the estate and insists that they be appraised and sold by the administrator at highest value offered, we would want to be sure that the sales price received covers the expenditures and that any trans-action in connection with such a sale remain entirely free from press and publication abuse.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 800,
+    "text": "John, as to the question of appraisers.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 801,
+    "text": "In our business of antiques, that of antiquarians, we have and must have in certain states, licensed appraisers.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 804,
+    "text": "Then of course there seem to be in this picture, so called historians, like the man you mentioned over the phone, Ed. K. Gross etc.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 805,
+    "text": "We even had inquiries from the Wisconsin State College, D. F. Costello, Prof.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 806,
+    "text": "A historian from Minneapolis wrote: would we sell the letters?",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 807,
+    "text": "These kind of historians want something for nothing and could not appraise anything of this kind, since they do not know corresponding values.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 809,
+    "text": "John, Isabelle does not want to sell the letters unless we are forced to do so by the judge and his court under the auspices of estate jurisdiction.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 810,
+    "text": "She has never seen them, knew nothing of their existence and does not care to see them now or ever.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 811,
+    "text": "There are to ways out: 1) according to Paragraph 1 & 2 of this page and the preceeding paragraph, as we see it.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 812,
+    "text": "In the first instance we would want to pay you your bill on conclusion or before as you like.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 813,
+    "text": "In the second instance we wonder if you might take for a third of the net or how you would like to be compensated.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 814,
+    "text": "In the meanrime with all best regards from the both of us,",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 815,
+    "text": "Sincerely, [William Helmuth Math\u00e9e]",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 816,
+    "text": "Sir de Villiers Graaff,",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 817,
+    "text": "Leader of the Opposition, House of Assembly,",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 820,
+    "text": "In one week's time, the Verwoerd Government intends to inaugurate its Republic.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 821,
+    "text": "It is unnecessary to state that this intention has never been endorsed by the non-white majority of this country.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 822,
+    "text": "The decision has been taken by little over half of the White community; it is opposed by every articulate group amongst the African, Coloured and Indian communities, who constitute the majority of this country.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 823,
+    "text": "The Government's intentions to proceed, under these circumstances, has created conditions bordering on crisis.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 826,
+    "text": "The country is becoming an armed camp, the Government preparing for civil war with increasingly heavy police and military apparatus, the non-white population for a general strike and long-term non-cooperation with the Government.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 828,
+    "text": "We, on our part, in the name of the African people - a majority of South Africans - and on the authority given us by 1 400 elected African representatives at the Pietermaritzburg Conference of 25 and 26 March, have put forward serious proposals for a way out of the crisis.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 830,
+    "text": "We can see no workable alternative to this proposal, except that the Nationalist Government proceeds to enforce a minority decision on all of us, with the certain consequence of still deeper crisis, and a continuing period of strife and disaster ahead.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 831,
+    "text": "Stated bluntly, the alternatives appear to be these: talk it out, or shoot it out.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 832,
+    "text": "Outside of the Nationalist Party, most of the important and influential bodies of public opinion have clearly decided to talk it out.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 833,
+    "text": "The South African Indian Congress, the only substantial Indian community organisation, has welcomed and endorsed the call for a National Convention.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 836,
+    "text": "Support for a National Convention has come also from the bulk of the English language press, from several national church organisations, and from many others.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 837,
+    "text": "But where, Sir, does the United Party stand?",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 838,
+    "text": "We have yet to hear from this most important organisation - the main organisation in fact of anti-Nationalist opinion amongst the European community.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 839,
+    "text": "Or from you, its leader.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 840,
+    "text": "If the country's leading statesmen fail to lead at this moment, then the worst is inevitable.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 841,
+    "text": "It is time for you, Sir, and your Party, to speak out.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 842,
+    "text": "Are you for a democratic and peaceable solution to our problems?",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 845,
+    "text": "Silence at this time enables, Dr. Verwoerd to lead us onwards towards the brink of disaster.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 852,
+    "text": "Or only the White minority?",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 854,
+    "text": "Once that decision is taken, then all other matters, of how, when and where, can be discussed, and agreement on them can be reached.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 855,
+    "text": "On our part the door to such discussion has always been open.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 856,
+    "text": "We have approached you and your Party before, and suggested that matters of difference be discussed.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 857,
+    "text": "To date we have had no reply: Nevertheless we still hold the door open.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 859,
+    "text": "For a National Convention of all races?",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 860,
+    "text": "Or against?",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 862,
+    "text": "A call for a National Convention from you now could well be the turning-point in our country's history.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 863,
+    "text": "It would unite the overwhelming majority of our people, White, Coloured, Indian and African, for a single purpose-round-table talks for a new constitution.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 864,
+    "text": "It would isolate the Nationalist Government, and reveal for all time that it is a minority Government, clinging tenaciously to power against the popular will, driving recklessly onward to a disaster for itself and us.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 865,
+    "text": "Your call for a National Convention now would add such strength to the already powerful call for it that the Government would be chary of ignoring it further.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 866,
+    "text": "And if they nevertheless ignore the call for a Convention, the inter-racial unity thus cemented by your call would lay the basis for the replacement of this Government of national disaster by one more acceptable to the people, one prepared to follow the democratic path of consulting all the people in order to resolve the crisis.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 869,
+    "text": "Yours faithfully",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 870,
+    "text": "[Signed]",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 874,
+    "text": "NASA celebrates 30th anniversary of first shuttle launch; announces new homes for retired shuttles",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 876,
+    "text": "NASA Administrator Charles Bolden announces where four space shuttle orbiters will be permanently displayed at the conclusion of the Space Shuttle Program during an event commemorating the 30th anniversay of the first shuttle launch on April 12, 2011.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 877,
+    "text": "Image: NASA Bill Ingalls.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 879,
+    "text": "On April 12, 1981, Space Shuttle Columbia lifted off from the Kennedy Space Center on STS-1, the first space shuttle mission.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 880,
+    "text": "NASA held a ceremony commemorating the date outside the hangar, known as Orbiter Processing Facility-1, for Space Shuttle Atlantis, which is being prepped for its final mission which will be STS-135, which will be the last Space Shuttle mission.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 882,
+    "text": "The prototype orbiter, Space Shuttle Enterprise would be relocated from the Smithsonian's National Air and Space Museum Steven F. Udvar-Hazy Center at Washington Dulles International Airport to the Intrepid Sea-Air-Space Museum in New York City.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 884,
+    "text": "Discovery has already been retired following the completion of STS-133 last month, its 39th mission.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 885,
+    "text": "Discovery is undergoing decommissioning and currently being prepped for display by removing toxic materials from the orbiter.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 886,
+    "text": "Looking back: Space Shuttle Columbia lifts off on STS-1 from Launch Pad 39A at the Kennedy Space Center on April 12, 1981.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 887,
+    "text": "Image: NASA.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 888,
+    "text": "Space Shuttle Endeavour, which will launch on STS-134 at the end of the month on April 29, will be sent to the California Science Center in Los Angeles, California following its retirement.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 889,
+    "text": "Finally, Atlantis will go on display at the Kennedy Space Center Visitor Complex following the orbiter's last flight which launches June 28.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 890,
+    "text": "Columbia was lost tragically back on February 1, 2003 when it disintegrated during re-entry killing all seven astronauts aboard.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 891,
+    "text": "Space Shuttle Challenger was lost when it exploded 73 seconds after liftoff back on January 28, 1986 killing all six aboard.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 893,
+    "text": "\"This was a very difficult decision, but one that was made with the American public in mind.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 895,
+    "text": "These facilities we've chosen have a noteworthy legacy of preserving space artifacts and providing outstanding access to U.S. and international visitors.\"",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 896,
+    "text": "This was a very difficult decision, but one that was made with the American public in mind.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 899,
+    "text": "File image of Space Shuttle Atlantis lifting off, which approaches its last mission before retirement.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 900,
+    "text": "Image: NASA.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 902,
+    "text": "U.S. Senator John Cornyn, Republican from Texas, issued a statement regarding the rejection of Johnson Space Center (JSC) in Houston, Texas as a location.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 903,
+    "text": "\"Like many Texans, I am disappointed with NASA's decision to slight the Johnson Space Center as a permanent home for one of the Space Shuttle Orbiters.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 904,
+    "text": "Houston has played a critical role throughout the life of the space shuttle, but it is clear political favors trumped common sense and fairness in the selection of the final locations for the orbiter fleet.\"",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 905,
+    "text": "Cornyn's statement added, \"There is no question Houston should have been selected as a final home for one of the orbiters \u2014 even Administrator Bolden stated as much.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 906,
+    "text": "Today's announcement is an affront to the thousands of dedicated men and women at Johnson Space Center, the greater Houston community and the State of Texas, and I\u2019m deeply disappointed with the Administration's misguided decision.\u201c",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 907,
+    "text": "However, the JSC will recieve pilot and commander seats from the flight deck.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 908,
+    "text": "The Museum of Flight in Seattle, Washington was also proposed as another location for a shuttle, going so far as to build a new building to house an orbiter.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 910,
+    "text": "As the home of modern day air travel and the 747, which has gracefully transported shuttles for the last 30 years, Seattle would have been a perfect fit.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 911,
+    "text": "While the Museum of Flight was in the top running, I\u2019m disappointed that NASA did not choose them.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 912,
+    "text": "In 2008, Endeavour and Atlantis await a journey on their respective launchpads.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 913,
+    "text": "Image: NASA.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 914,
+    "text": "\"However, the full fuselage trainer, that every astronaut including [former Museum of Flight CEO] Bonnie Dunbar has been trained on, will soon call the Museum of Flight home.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 915,
+    "text": "The largest of the trainers, this addition will allow visitors to actually climb aboard the trainer and experience the hands-on training that astronauts get.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 917,
+    "text": "It will help inspire young people to the adventure of space and to the excitement of a career in science, technology, engineering and math.\"",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 920,
+    "text": "Other items include various shuttle simulators which will be given to the Adler Planetarium in Chicago, Illinois, the Evergreen Aviation & Space Museum of McMinnville, Oregon, and Texas A&M's Aerospace Engineering Department.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 921,
+    "text": "The nose cap assembly and crew compartment trainer for the National Museum of the U.S. Air Force at Wright-Patterson Air Force Base in Ohio and orbital maneuvering system engines for the U.S. Space and Rocket Center in Huntsville, Alabama, the National Air and Space Museum, and the Evergreen Aviation & Space Museum.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 922,
+    "text": "NASA is also offering shuttle heat shield tiles to schools and universities that want to share technology and a piece of space history with their students.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 923,
+    "text": "The 30th anniversary of the first shuttle mission coincided with the 50th anniversary of the first manned space flight when Yuri Gagarin lifted off aboard Vostok 1 into space.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 926,
+    "text": "A sensitive Environment Canada document was found wet on an Ottawa street by someone who gave it to the CBC today.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 927,
+    "text": "The 131-page document was found on Castlefrank Road in Kanata, Ontario in a rain-stained, tire-marked brown envelope by a passerby.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 928,
+    "text": "The document which had the stamp Protected B on every page detailed various security vulnerabilities of the NEMISIS database which is used by officers to track and prosecute environmental law-breakers.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 931,
+    "text": "However, on the document, it referred to the database as National Enforcement and Emergency Management Information System and Intelligence System, adding the words \"and Emergency\" to the name.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 933,
+    "text": "Environment Canada spokesperson Julie Hahn said they apply to letters of complaint, criticism or injury, research or scientific notes and findings that don`t have any conclusion, and Treasury Board letters, agendas and minutes that don`t deal with subjects of national interest.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 934,
+    "text": "Environment Minister John Baird has asked government officials how such documents that are supposed to be stored in \"approved security cabinets\" wound up on the street.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 935,
+    "text": "\"I'm told two things: that it's neither classified nor secret and that it's stuff that could be available under access to information,\" Baird said.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 937,
+    "text": "\"We take document security seriously,\" she said, but refused to give any more details about how the papers came to be on a road.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 938,
+    "text": "Paul Dewar, an Ottawa New Democrat MP, said the combined security lapses raise serious questions about the government's ability to secure sensitive documents.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 939,
+    "text": "Dewar says that bureaucrats of the Conservative government have complained to him about document security to the point that they can`t share the information with their own colleagues.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 940,
+    "text": "However, when a government document has been found on the streets, the government then says it wasn't particularly sensitive.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 941,
+    "text": "\"This government is so consumed with control of information and secrecy yet they don't seem to be able to get the fundamentals right,\" Dewar said.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 942,
+    "text": "The incident is a reminiscent of two other incidents.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 943,
+    "text": "In March, a bundle of blueprints for a new headquarters for the military's counterterrorism unit were found stuffed in the trash on a downtown street.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 944,
+    "text": "In May, Maxime Bernier was forced to resign as Foreign Affairs minister after it became known that he left sensitive documents at the apartment of his then-girlfriend Julie Couillard who had ties to the Hells Angels biker gang.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 946,
+    "text": "\"Sensitive government document found on rainy Ottawa street\" \u2014 CBC.ca, August 15, 2008",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 959,
+    "text": "As the Western United States burns up with over seventy forest fires in thirteen states and Germany deals with the aftermath of devastating floods, the world's richest man, not counting Vladimir Putin, rocketed himself up to outer space for ten minutes at a cost of two point five million dollars every 60 seconds.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 960,
+    "text": "A Democracy Now! Segment on Thursday looked at the irony and dangers of billionaires fighting to privatize and monopolize space infrastructure while the Earth burns due to the man made climate catastrophe.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 961,
+    "text": "As an example of his utter lack of self-awareness, Bezos's own comments, after returning from his space adventure, admitted that his wealth is created by not only his customers, but his workers.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 962,
+    "text": "This, of course, reminds readers and listeners of the ProPublica story that exposed how little he and the billionaire class pay in taxes.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 968,
+    "text": "But a man who pays almost nothing in taxes is free to go to outer space at the taxpayers' expense.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 970,
+    "text": "John's up first out of Clifton Park, New York, and independent John, good morning.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 971,
+    "text": "You're on with David McIntosh of the Club for Growth.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 972,
+    "text": "Yes, good morning.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 974,
+    "text": "For what C-Span does.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 975,
+    "text": "Mr. McIntosh, my question to you is, how does the space programs by these various millionaire -- billionaires --",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 976,
+    "text": "It shows the failure of trickle down economics upon which you base a lot of your, you know, your stances and everything.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 977,
+    "text": "How is -- how is that putting these billions into space instead of improving the conditions of the workers that make these people the richest men on Earth?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 978,
+    "text": "You know, I'd like a better understanding on, you know, you're talking about welfare and everything else.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 980,
+    "text": "The only people who are able to fly with them are also billionaires and millionaires.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 981,
+    "text": "Well, first of all, I'm actually really happy that it's not a government program where they're forcing taxpayers to spend the billions of dollars on something like that.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 982,
+    "text": "You know, my view, honestly, is if somebody's been successful in creating a business and making money and the customers have rewarded them, so they've become a billionaire, if they want to spend it on building a rocket to outer space, that's their choice.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 984,
+    "text": "I -- I don't think it's the right role of government to tell people how to spend their money.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 985,
+    "text": "David McIntosh, the Club for Growth, can kid himself with his self-assurance, as he did on Washington Journal last Friday, July sixteenth, by believing that the space exploration Bezos partook in was privately funded.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 986,
+    "text": "But everyone in my neighborhood pays a higher percentage of their income in taxes than he pays on the beyond exorbitant and exceedingly gratuitous wealth that he lives off of.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 987,
+    "text": "Not to mention, The Hill Online newspaper reported in late May that a US competitiveness bill, then being debated on the Senate floor, included ten billion for Bezos's own space exploration company, Blue Origin.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 988,
+    "text": "This was also around the time Bezos had bought MGM for nine billion.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 989,
+    "text": "So we're expected to forklift over, as a simple dinner fork won't cut it, the billions needed for him, again, arguably the richest man on Earth, to acquire more wealth, and as the cherry on top, deliver him one billion more.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 990,
+    "text": "According to the report published by ProPublica last month, the median American household brings in around seventy thousand a year and pays fourteen percent in federal income taxes.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 991,
+    "text": "In short, Americans subsidized the fruits of Jeff Bezos' midlife crisis.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 993,
+    "text": "I worry that we are getting closer and closer to the experience of the little people in the sci-fi film Elysium, starring Matt Damon.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 994,
+    "text": "In the film, the rich, after exploiting the world to the point that it's practically uninhabitable, have moved on to an artificial world, Elysium that might as well be on our moon.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 995,
+    "text": "And those that remain on Earth, the rest of us, continue working in what could realistically be a future Amazon warehouse.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 996,
+    "text": "Later in the Democracy Now! segment, the broadcast aired parts of an MSNBC interview with Bezos, who, in completely out of touch fashion, adamantly expressed that we should preserve our, quote, beautiful gem, end quote, also known as Earth, by transporting polluting industries to outer space, something he acknowledged would take, quote, decades to achieve, end quote.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 998,
+    "text": "Often, he measures how people perform one task once they are given a second task.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 999,
+    "text": "We think about multitasking as trying to do two separate, cognitively based tasks at the same time.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1000,
+    "text": "A classic example, one that just about everybody attempts to do, is drive a car and talk on a cell phone.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1001,
+    "text": "We don\u2019t do that well, and more and more people have these gadgets in the car they bring with them, or the car itself becomes a platform for multitasking, and we don\u2019t do it well.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1003,
+    "text": "Now, it would seem obvious \u2014 at least to me, maybe I\u2019m wrong \u2014 that not all multitasking is either difficult, and certainly not as dangerous, as driving in a car and trying to do something else that\u2019s cognitively and/or physically demanding.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1004,
+    "text": "Can you give me some examples of what you see as benign or, in fact, productive multitasking?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1005,
+    "text": "I would actually just say that even the simplest things, like walking and talking, which you\u2019d think would be pretty automatic, turn out to be tasks that compete.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1006,
+    "text": "So, if you\u2019re walking without talking, as soon as you start talking, you\u2019ll see that the pace of your walk changes, and you may be more likely to trip.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1007,
+    "text": "Anything that is depending on attention to be able to process the world is susceptible to dual-task interference, or problems associated with multitasking.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1008,
+    "text": "A simple example we give is saying the letters of the alphabet: A, B, C, D, E, or counting, one, two, three, four, five.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 1010,
+    "text": "But if you try and combine them and do something like, A1, B2, C3, D4, you\u2019ll quickly find that that becomes difficult, you start to forget where you are.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1011,
+    "text": "And those are two super-well-learned tasks that you can do by themselves.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1012,
+    "text": "But when you try and mix them together, you get all jumbled.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1013,
+    "text": "As soon as you start to multitask, performance on both of the tasks start to degrade.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1014,
+    "text": "Now, how much of that is a function of attempting to multitask versus the fact that we learn habits and patterns and memorize things that become rote, that we don\u2019t need to engage our cognitive process at all?",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1016,
+    "text": "When your performance is habitual or automatic, it is less dependent on attention.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1017,
+    "text": "So, a lot of things kind of just happen without consciously thinking about them.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1018,
+    "text": "But new things, new activities or new environments, demand you to pay attention, to allocate the prefrontal cortex to process some of that information that\u2019s new and novel.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1019,
+    "text": "That\u2019s the real problem, is that if you\u2019re always in a situation where everything\u2019s exactly routine, you\u2019re not stressing the parts of the brain that are responsible for multitasking.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1020,
+    "text": "But as soon as you have some novel activity \u2014 like talking, like driving a car, riding a bicycle \u2014 you have to pay attention to what you\u2019re doing.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1022,
+    "text": "Do you know anything, or think much about, multitasking and multitasking failures in other high-stakes settings beyond driving, whether it\u2019s military decisions or political decisions, business decisions?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1023,
+    "text": "So we\u2019ve looked in the medical domain, medical human factors: you can see it in terms of, say, delivery of medicine at a pharmacy.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 1025,
+    "text": "If an anesthesiologist or a surgeon is distracted by the technology in the operating room, that can create a problem.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1026,
+    "text": "In the operating room, it\u2019s not just the phone, although that\u2019s sometimes present, but you have all the displays and technology.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1027,
+    "text": "Each one of those are creating alarms that creates this whirl of noise, and alerts and distractions that compete for the anesthesiologist\u2019s and the surgeon\u2019s attention.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1028,
+    "text": "So I\u2019ve been reading about how the modern worker, let\u2019s say in the U.S. \u2014 they could be in marketing, they could be at a nonprofit, could be in finance, whatever \u2014 that if you\u2019re working with a computer, which describes many, many, many, many of us now obviously, that one big change in the last 15 or 20 years is how many pieces of software and how many platforms are \u2014 I don\u2019t want to say fighting for your attention necessarily, that sounds a little a little more pejorative than I mean it to be, but how in the course of your workday, you need to switch and switch and switch and switch.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1029,
+    "text": "We all may have multiple pieces of communication software, multiple pieces of productivity software, and so on.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1030,
+    "text": "Can you talk about that, what seems to be a relatively low-stakes environment \u2014 the workplace in a marketing firm or whatever \u2014 but how our attention is being carved up during the course of the day?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1031,
+    "text": "I mean, the research shows that you have a loss of productivity when you\u2019re trying to multitask \u2014 just the opposite of what you think.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1032,
+    "text": "So you may think \u201cIf I\u2019m multitasking, I\u2019m going to get a lot more things done.\u201d",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1033,
+    "text": "But what happens is, a big chunk of our day is lost as we\u2019re switching from one task to the other to the other.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1034,
+    "text": "What they find is that the best way to be productive in the office is to try and focus on one task at a time, focus on just sending that memo out, writing that email, doing whatever that operation is for a short period of time, then take a break and then come back to it.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1035,
+    "text": "Don\u2019t try and juggle back and forth because you\u2019ll get confused, you\u2019ll get lost, you\u2019ll be this \u2014 \u201cWhere was I?\u201d kind of switch cost.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1036,
+    "text": "This year has once again confirmed the importance of the United Nations as the truly indispensable multilateral forum for addressing today\u2019s global problems.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1037,
+    "text": "The humanitarian crisis in the Horn of Africa, ecological disasters such as Fukushima, political developments like the Arab Spring and terrorist attacks such as the assault on the United Nations building in Abuja last August require concerted action by the United Nations and its Member States.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1038,
+    "text": "Ten years after 9/11, joint action in the fight against terrorism continues to remain central on the multilateral agenda.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1045,
+    "text": "In Syria, and to some extent in Yemen, the suppression is ongoing.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1047,
+    "text": "We strongly urge those responsible to immediately stop the bloodshed and to engage in meaningful dialogue and reforms.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1049,
+    "text": "Over \u20ac 150 million blocked in Austrian bank accounts has been de-frozen for humanitarian use.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1053,
+    "text": "Austria welcomes all efforts undertaken by Governments in the region for peaceful and credible change.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1054,
+    "text": "We encourage the newly empowered authorities to create a constitutional framework based on democracy and human rights, in order to fulfil their mandate for democratic change responsibly and peacefully.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1055,
+    "text": "The events in the Arab world notwithstanding, we must continue to focus on the Middle East peace process.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1056,
+    "text": "The Middle East took centre stage this week here at the General Assembly \u2014 and rightly so.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1057,
+    "text": "We must build trust and we have to foster the belief among Israelis and Palestinians that a negotiated settlement can be achieved \u2014 a sustainable solution based on two States living side by side in a secure and peaceful neighbourhood within mutually recognized borders.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1058,
+    "text": "We have no choice but to return to direct negotiations between the two parties.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1059,
+    "text": "The Quartet, in its statement yesterday, has shown a way to do that and has also proposed concrete timelines.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1062,
+    "text": "Austria welcomes President Al-Nasser\u2019s choice of theme for this year\u2019s general debate.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1064,
+    "text": "Last year\u2019s tenth anniversary of the adoption of Security Council resolution 1325 (2000) on women, peace and security reminded us that the promise of women\u2019s full and equal participation in all efforts of maintaining peace and security, including in mediation processes, has not yet come true and that we all need to intensify our efforts.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1066,
+    "text": "By inviting political decision-makers from both Khartoum and Juba to Vienna in recent years, Austria has managed to offer the two sides a platform for discussion.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1071,
+    "text": "Over the past year, the International Anti-Corruption Academy set up its headquarters near Vienna, and the Vienna Centre for Disarmament and Non-Proliferation and an office of the International Peace Institute were established.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1072,
+    "text": "Austria fully stands behind the campaign launched by the Secretary-General on Monday to achieve universal access to modern energy services.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1075,
+    "text": "Last June, we hosted the Vienna Energy Forum, where about 1,400 participants discussed alternative energy concepts to reach the energy goals of the United Nations.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1080,
+    "text": "I wish to make a ministerial statement about the first confirmed case of COVID-19 in New Zealand.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1081,
+    "text": "On Friday, 28 February, New Zealand recorded its first case of the COVID-19 coronavirus, becoming the 48th country to have a confirmed case.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1084,
+    "text": "The good news in this instance is that the individual had limited contact with people upon their return to the country, and their family took all the appropriate measures when presenting at the emergency department.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1086,
+    "text": "Contact tracing began immediately and has gone to plan.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1087,
+    "text": "All 15 people who were seated nearby the individual on their flight into New Zealand have been traced and are being told to self-isolate.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1088,
+    "text": "Public health staff will remain in touch with individuals to monitor the situation and give ongoing advice.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1089,
+    "text": "All but 10 of the remaining passengers on the flight, who are not considered to be close contacts, have also been contacted to provide reassurance and answer any questions they might have; those 10 that haven't been contacted did not provide accurate contact information.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1091,
+    "text": "Internationally, the situation with COVID-19 continues to develop at pace.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1092,
+    "text": "However, the Director-General of the World Health Organization said, this morning, containment \u2026 is feasible and must remain the top priority for all countries.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1093,
+    "text": "This is exactly the approach that New Zealand is taking, using three main tools: border controls; self-isolation; and good public health practices, including highlighting the importance of basic hygiene.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 1094,
+    "text": "At every step, the Government has taken decisions in the interests of health and safety of the wider public, and so far we have been among the best at keeping COVID-19 at bay.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1095,
+    "text": "Just yesterday, Cabinet decided to extend for another week the travel restrictions that have been in place for China since 3 February and for Iran since last Friday.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1096,
+    "text": "These restrictions have played a key role in keeping COVID-19 out of New Zealand for so long and have given us time to better understand the disease and ramp up our preparations.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1098,
+    "text": "So, as a further precaution, we have decided that anyone arriving in New Zealand who has been in northern Italy or South Korea who has been there in the last 14 days will be registered for self-isolation.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1100,
+    "text": "It recognises that while there are outbreaks in both countries, they also have well-developed health systems and the outbreaks are largely located in specific regions.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1101,
+    "text": "We know self-isolation works.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1102,
+    "text": "It is a longstanding and successful approach to managing infectious diseases and has proven its worth again in recent weeks.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1104,
+    "text": "All airlines flying into New Zealand have been requested to read a health message upon landing, and all arrivals into New Zealand will receive health information cards alongside the standard customs declaration form.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1105,
+    "text": "As a result of decisions taken on Friday, health staff are meeting all direct international flights landing in New Zealand airports from Hong Kong, Japan, South Korea, Singapore, and Thailand.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1107,
+    "text": "All these decisions and actions are designed to limit the spread of any sporadic COVID-19 cases that might arrive in New Zealand.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1109,
+    "text": "I want to thank our DHBs, public health staff, and primary care and health officials for the work they are doing to protect the public.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1112,
+    "text": "We continue to work to keep COVID-19 out, but we are ready if it arrives in our community.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1113,
+    "text": "2.1 Early Ideas in Atomic Theory",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1114,
+    "text": "By the end of this section, you will be able to:",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1116,
+    "text": "Use postulates of Dalton\u2019s atomic theory to explain the laws of definite and multiple proportions",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1118,
+    "text": "In the fifth century BC, Leucippus and Democritus argued that all matter was composed of small, finite particles that they called atomos, a term derived from the Greek word for \u201cindivisible.\u201d",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1120,
+    "text": "Later, Aristotle and others came to the conclusion that matter consisted of various combinations of the four \u201celements\u201d \u2014fire, earth, air, and water\u2014and could be infinitely divided.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1121,
+    "text": "Interestingly, these philosophers thought about atoms and \u201celements\u201d as philosophical concepts, but apparently never considered performing experiments to test their ideas.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1122,
+    "text": "The Aristotelian view of the composition of matter held sway for over two thousand years, until English schoolteacher John Dalton helped to revolutionize chemistry with his hypothesis that the behavior of matter could be explained using an atomic theory.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1125,
+    "text": "1. Matter is composed of exceedingly small particles called atoms.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1129,
+    "text": "Figure 2.2",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1130,
+    "text": "A pre-1982 copper penny (left) contains approximately 3 \u00d7\u00d7 1022 copper atoms (several dozen are represented as brown spheres at the right), each of which has the same chemical properties.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1131,
+    "text": "(credit: modification of work by \u201cslgckgc\u201d / Flickr)",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 1133,
+    "text": "4. A compound consists of atoms of two or more elements combined in a small, whole-number ratio.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1135,
+    "text": "Figure 2.3",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1136,
+    "text": "Copper(II) oxide, a powdery, black compound, results from the combination of two types of atoms\u2014copper (brown spheres) and oxygen (red spheres)\u2014in a 1:1 ratio.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1137,
+    "text": "(credit: modification of work by \u201cChemicalinterest\u201d/Wikimedia Commons)",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 1138,
+    "text": "5. Atoms are neither created nor destroyed during a chemical change, but are instead rearranged to yield substances that are different from those present before the change (Figure 2.4).",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1139,
+    "text": "Figure 2.4",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1140,
+    "text": "When the elements copper (a shiny, red-brown solid, shown here as brown spheres) and oxygen (a clear and colorless gas, shown here as red spheres) react, their atoms rearrange to form a compound containing copper and oxygen (a powdery, black solid).",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1141,
+    "text": "(credit copper: modification of work by http://images-of-elements.com/copper.php)",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 1143,
+    "text": "For example, if an element such as copper consists of only one kind of atom, then it cannot be broken down into simpler substances, that is, into substances composed of fewer types of atoms.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1144,
+    "text": "And if atoms are neither created nor destroyed during a chemical change, then the total mass of matter present when matter changes from one type to another will remain constant (the law of conservation of matter).",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1145,
+    "text": "EXAMPLE 2.1",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1150,
+    "text": "Does the following chemical change represented by these symbols violate any of the ideas of Dalton\u2019s atomic theory?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1151,
+    "text": "If so, which one?",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1155,
+    "text": "This violates Dalton\u2019s postulate that atoms are neither created nor destroyed during a chemical change, but are merely redistributed.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1156,
+    "text": "(In this case, atoms appear to have been destroyed.)",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1161,
+    "text": "Does the following chemical change represented by these symbols violate any of the ideas of Dalton\u2019s atomic theory?",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1162,
+    "text": "If so, which one?",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1167,
+    "text": "Atoms are neither created nor destroyed, but are redistributed in small, whole-number ratios.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1168,
+    "text": "15.4 The Union Triumphant",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1170,
+    "text": "By the end of this section, you will be able to:",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1171,
+    "text": "Describe the reasons why many Americans doubted that Abraham Lincoln would be reelected",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1172,
+    "text": "Explain how the Union forces overpowered the Confederacy",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1174,
+    "text": "By the outset of 1864, after three years of war, the Union had mobilized its resources for the ongoing struggle on a massive scale.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1177,
+    "text": "The Confederacy also mobilized, perhaps to a greater degree than the Union, its efforts to secure independence and maintain slavery.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1178,
+    "text": "Yet the Confederacy experienced ever - greater hardships after years of war.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1179,
+    "text": "Without the population of the North, it faced a shortage of manpower.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1180,
+    "text": "The lack of industry, compared to the North, undercut the ability to sustain and wage war.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1183,
+    "text": "From the beginning of the war, the Confederacy placed great hope in being recognized and supported by Great Britain and France.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1185,
+    "text": "Napoleon III of France believed the Civil War presented an opportunity for him to restore a French empire in the Americas.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1187,
+    "text": "Napoleon\u2019s target was Mexico, and in 1861, a large French fleet took Veracruz.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1189,
+    "text": "Despite this setback, France eventually did conquer Mexico, establishing a regime that lasted until 1867.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1190,
+    "text": "Rather than coming to the aid of the Confederacy, France used the Civil War to provide a pretext for efforts to reestablish its former eighteenth - century colonial holdings.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1191,
+    "text": "Still, the Confederacy had great confidence that it would find an ally in Great Britain despite the antislavery sentiment there.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1192,
+    "text": "Southerners hoped Britain\u2019s dependence on cotton for its textile mills would keep the country on their side.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1193,
+    "text": "The fact that the British proved willing to build and sell ironclad ships intended to smash through the Union naval blockade further raised Southern hopes.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1196,
+    "text": "The Confederacy\u2019s staunch commitment to slavery eventually worked against British recognition and support, since Great Britain had abolished slavery in 1833.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1197,
+    "text": "The 1863 Emancipation Proclamation ended any doubts the British had about the goals of the Union cause.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1198,
+    "text": "In the aftermath of the proclamation, many in Great Britain cheered for a Union victory.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1199,
+    "text": "Ultimately, Great Britain, like France, disappointed the Confederacy\u2019s hope of an alliance, leaving the outnumbered and out - resourced states that had left the Union to fend for themselves.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1201,
+    "text": "At the beginning of the war, in 1861 and 1862, Union forces had used contrabands, or escaped enslaved people, for manual labor.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1202,
+    "text": "The Emancipation Proclamation, however, led to the enrollment of African American men as Union soldiers.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1203,
+    "text": "Huge numbers of formerly enslaved as well as free Black people from the North enlisted, and by the end of the war in 1865, their numbers had swelled to over 190,000.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1204,
+    "text": "Racism among White people in the Union army ran deep, however, fueling the belief that Black soldiers could never be effective or trustworthy.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1205,
+    "text": "The Union also feared for the fate of captured Black soldiers.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1207,
+    "text": "Many Black regiments were limited to hauling supplies, serving as cooks, digging trenches, and doing other types of labor, rather than serving on the battlefield (Figure 15.16).",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1208,
+    "text": "Figure 15.16",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1209,
+    "text": "This 1865 daguerreotype illustrates three of the Union\u2019s distinct advantages: African American soldiers, a stream of cannons and supplies, and an extensive railroad grid. (credit: Library of Congress)",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 1210,
+    "text": "African American soldiers also received lower wages than their White counterparts: ten dollars per month, with three dollars deducted for clothing.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 1213,
+    "text": "Figure 15.17",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1214,
+    "text": "African American and White soldiers of the Union army pose together in this photograph, although in reality, Black soldiers were often kept separate and given only menial jobs.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1215,
+    "text": "For their part, African American soldiers welcomed the opportunity to prove themselves.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1216,
+    "text": "Some 85 percent were formerly enslaved people who were fighting for the liberation of all of the enslaved and the end of slavery.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1217,
+    "text": "When given the opportunity to serve, many Black regiments did so heroically.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1220,
+    "text": "The Confederacy, not surprisingly, showed no mercy to African American troops.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1222,
+    "text": "Confederate troops under Major General Nathan Bedford Forrest, the future founder of the Ku Klux Klan, quickly overran the fort, and the Union defenders surrendered.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1227,
+    "text": "So in today's video, I'm finally gonna be doing a room tour.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1228,
+    "text": "I know this is something that you guys have requested for a very long time, and after two and a half years of living here, I finally feel like I've made it my own and decorated it how I want, and I'm ready to show it to you guys.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1229,
+    "text": "Alright so let's start off with the bed and the couch area.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1230,
+    "text": "Honestly, if I was redoing this from the beginning, I would have really liked to have a double bed in this room, but, unfortunately, with the space as you can probably see from that wall there till the door, it's basically just enough to fit a bed and a couch, and this is my couch over here.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1231,
+    "text": "I've recently changed it, and if you've been following my channel for a long time, then you'll know I'm really proud of how I color match the pictures on the wall over here with sort of the gray and yellow vibe, the gray and yellow cushions.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1232,
+    "text": "This couch is also quite big, it fits three people quite comfortably, and if I have family or friends staying over, it opens up into a full double bed.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1233,
+    "text": "This coffee table over here, it's glass and has two levels, so it's really good when we have multiple friends over, and we have lots of food to put on the table, or if we're playing board games, we can have people sit around it, and still have a lot of space to lay everything out.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1235,
+    "text": "So down here is basically where I keep everything that I can't really keep in my room, because there's not enough space.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1236,
+    "text": "I've got an ironing board, all of my suitcases, socks, clothes that I don't wear that often, anything that I need for fixing the house like screwdrivers, drills, nails, all these things that I definitely wouldn't want to have laid out in my room, but I still need somewhere in the house.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1237,
+    "text": "I love that this room has floor-to-ceiling windows as well, it really lets the light come in, especially in the summer time.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1238,
+    "text": "I know London doesn't have that much light, but I'll take as much as I can, and there's also a small balcony out here, which is fairly rare for London.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1239,
+    "text": "We have two chairs where we can sit down and sort of enjoy the weather when it is a little bit better, um but now it's really cold so just gonna close it.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1240,
+    "text": "And then a little behind the scenes that you probably will never see again in a video is that down here I keep all of the filming gear that doesn't really fit anywhere else in the room: two sets of tripods, I also have a c-stand.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 1241,
+    "text": "Okay next to my bed, I've got the radio alarm clock, and this has actually changed my life.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1242,
+    "text": "It makes waking up in the morning and getting out of bed at 6:00 a.m. when it's pitch black outside so much easier when you're waking up really early.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1243,
+    "text": "It's so much better to wake up to the sound of somebody talking to you: your favorite radio station, some music, whatever, instead of that classic iPhone alarm, \"ba, ba, ba.\"",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 1244,
+    "text": "Over here on the wall, these are posters that I actually bought back in 2013 in my first year of university in Toronto, and I really really liked them so I've kept them around.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1245,
+    "text": "Also I'm really proud that I managed to put them up all by myself, they look quite neat, and I feel like they're equally spaced, so I'm really proud of how they turned out.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1247,
+    "text": "Welcome back to my channel or welcome if you're new.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1249,
+    "text": "And I just left Starbucks, don't mind what I look like.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1250,
+    "text": "I literally just pretty much woke up and left this morning.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1252,
+    "text": "And then I'm gonna do the same thing tomorrow.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1253,
+    "text": "I basically like created a digital calendar where I'm gonna go over each of the chapters, just because I only have one week left to study.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1255,
+    "text": "That's my final list and I hate that, like, this week is our Thanksgiving break and then we literally come back Tuesday and take our final.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1256,
+    "text": "So I'm gonna be studying on Thanksgiving Day, Black Friday, and the whole weekend even though we're going getting our Christmas tree I think on Saturday, and I I'm not decorating I'm not doing anything fun, like I have to study.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1257,
+    "text": "I thought I would show you guys kind of how I'm mapping this out, because it's a really good tip if you have like a lot to do.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1260,
+    "text": "The 30th, Chapters 17 through 22 - yes that's like six chapters or something.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1261,
+    "text": "And then on Sunday, I'll be doing chapters 23 through 27 and I just made this on my iPad and then printed it.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1263,
+    "text": "So I'm going to go in with like a different color and add in the chapters I'm gonna be studying for that, but I'm super stressed.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1267,
+    "text": "I love them and they are definitely the right size because I have two other pairs of Vans that are this size, but one of these ones is like messed up or something.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1268,
+    "text": "I think it's like this part on the left foot because my foot feels super tight in only the left side, so something's up because they're both the right size but I don't know.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1269,
+    "text": "So I'm gonna exchange them for another pair because something's not right about that.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1270,
+    "text": "Hey guys.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1272,
+    "text": "I just sat in there for like an hour and a half straight and studied.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1273,
+    "text": "I'm really proud of myself and now I'm about to go get some lunch, and go to DSW and see if I can exchange those Vans.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1274,
+    "text": "So while I was in the library one of you guys came up to me, and said hi.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1275,
+    "text": "I feel so bad because I was so in the zone that I didn't even get her name.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1276,
+    "text": "But if you're watching this, hi thank you so much for coming and saying hi to me you actually made my whole day.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1279,
+    "text": "So if you do go to FGCU and you ever see me on campus, like feel free to say hi because you'll make my day.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1280,
+    "text": "I just got out of DSW, and I spent like 30 minutes in there because it was just such a process for them to do an exchange.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1281,
+    "text": "And then she had to scan and go get the shoes and then she said they didn't have the size.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1282,
+    "text": "So I ended up having to order them, but she said there was no way to do a direct exchange.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1283,
+    "text": "So she had to give me a return and then re-ring it up.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1284,
+    "text": "And oh my gosh I was literally in there for like 25 minutes all to just do a simple exchange for the exact same shoe.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1285,
+    "text": "But it's over now and they're gonna send them to me in the mail.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1286,
+    "text": "Hopefully they'll be here in about a week.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1287,
+    "text": "I'm just kind of sad that they didn't have them in stock, so now I have to wait.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1288,
+    "text": "But oh well it's over with now, we're gonna go get lunch.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1290,
+    "text": "Some of the distinctive skyline of Downtown, including the Kaiser Building and the Cathedral of Christ the Light.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1291,
+    "text": "Often overshadowed by San Francisco, its larger neighbor lying directly to the west, Oakland has in recent years began to step out from under the shadows, playing upon the beautiful highlights of its own and its rise as the multicultural \"hipster' city of the Bay Area.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1292,
+    "text": "Since the 1960s, Oakland has been a hub of radical culture, and is the birthplace of both the Black Panther Party and the Hell's Angels.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1293,
+    "text": "Oakland's history in the arts and entertainment arena is notable as well, as Oakland has nurtured or been a second home to novelists Gertrude Stein, Jack London, Amy Tan, and Maya Angelou; actors Meryl Streep, Mark Hamill, Bruce Lee, and Tom Hanks; architect Julia \"Butterfly\" Hill; classical conductor Calvin Simmons; rappers MC Hammer, 2Pac, Messy Marv, and several other notables in the liberal arts and sciences.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1295,
+    "text": "For many visitors, the first place they are likely to visit is Downtown, especially if they are in town on business, or simply do not know where to start.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1296,
+    "text": "The center of transportation by BART and by bus is there, if one wants to branch out.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1298,
+    "text": "Just east of Broadway and continuing north and south is Oakland's famous Chinatown, and that to get the real essence of \"Chinatown,\" Oakland rather than San Francisco is your best bet.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1301,
+    "text": "The unlikely mixture of warehouses and very expensive restaurants and posh atmosphere alongside some of the landmarks of the city's waterfront makes the Square an interesting place to visit and explore, even for locals.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1302,
+    "text": "It's the home of the USS Potomac and the site of the namesake author's residence, still preserved and humbly standing not far from a saloon from the same era.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1304,
+    "text": "In the evening it buzzes with art galleries, theaters and residents and Bay Area visitors coming into the area to see concerts.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1306,
+    "text": "It's a burgeoning neighborhood of performing arts ranging from nightclubs to music halls, avant-garde performance art, and even an improv theater company.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1307,
+    "text": "Uptown also has some of the best in the city's vintage architecture, like the Gothic Revival Cathedral Building and the Art Deco Fox and Paramount Theaters, as well as several restaurants.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1308,
+    "text": "North Oakland is a sweeping term, referring to just about everywhere north of Uptown and Lake Merritt.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1309,
+    "text": "Many of the neighborhoods are commercial centers and absolute heaven for foodies or those who seek quieter surroundings than the hustle and bustle of Downtown and Chinatown.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1310,
+    "text": "Temescal is a neighborhood that lies north-northwest from Downtown, centered along the reach of Telegraph Avenue, at and near 51st Street.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1311,
+    "text": "Until the 1960s, a dominantly Italian-American neighborhood, it is now a much more diversified neighborhood, home to many restaurants, including some of the city's best Korean and Ethiopian establishments.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1312,
+    "text": "Northeast of Temescal and near the Berkeley border lies Rockridge, a neighborhood mixed with family friendly and artistic vibes.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1316,
+    "text": "Another of North Oakland's group of foodie spots, home to the city's single Michelin-rated restaurant and many others; cafes, ice cream, coffee shops and pleasant walks complete the vision of this interesting and quiet neighborhood.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1317,
+    "text": "East along I-580 and not far from Piedmont Avenue are two neighborhoods separated by a couple of blocks.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1319,
+    "text": "The Grand Lake Theater stands at the entrance to the neighborhood that bears its name, a matter of a few hundred feet from Lakeshore Avenue \u2013 both are diverse neighborhoods no matter what your budget, be it burgers or sandwiches or a full romantic evening, either of these twin-sister neighborhoods will make a pleasant time, by day or night.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1322,
+    "text": "Strangely, twice in its history the neighborhood has seen benefits from major earthquakes.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1323,
+    "text": "After the 1906 earthquake, many San Franciscans relocated there, and the industrial development of the 20s and 30s saw its population in the hundreds of thousands.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1324,
+    "text": "With Loma Prieta in 1989, the effective barrier of the Cypress Street Overpass was destroyed, and the decades since have seen the rebuilding and refurbishing of many of the neighborhood's original Victorian houses, and there is a burgeoning performing arts community growing near the center of the neighborhood.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1325,
+    "text": "Though there are a few draws for the traveler, West Oakland is dominantly a very poor working-class residential neighborhood with a less than spectacular reputation.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1326,
+    "text": "Vava\u2019u is a group of more than 50 islands in Tonga, about 150 miles north of Tongatapu.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1328,
+    "text": "The beautiful harbour opposite the main town of Neiafu (known as the Port of Refuge Harbour) is a common destination for yachties sailing the South Pacific.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1330,
+    "text": "The area attracts many humpback whales between June and November and there are lots of companies organising tours to see them.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1333,
+    "text": "Findings of Lapita pottery suggest that early-Polynesians were on these islands close to 3000 years ago.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1335,
+    "text": "Neiafu and surrounding villages are home to about a third of the Group\u2019s overall population of around 20000, with the majority of the population living in small villages on the other islands.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1337,
+    "text": "A string of islands and reefs along the eastern edge of the Group shelters the area from strong winds and ocean swellS and humpback whales come to these protected waters to give birth.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1339,
+    "text": "between December and April few people visit and many tour companies and restaurants close down.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1341,
+    "text": "It is on the southern point of the main island of Utu Vava'u and has an attractive setting on one of the world's most beautiful harbours.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1342,
+    "text": "Neiafu offers all the usual amenities including banks, schools, tour companies, restaurants, cafes and bars, supermarkets, a market and a hospital.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1345,
+    "text": "Vava'u has a tropical climate with average temperatures up to 29 \u00baC in January and down to 24\u00ba C in June.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1347,
+    "text": "Between November and April, it is more humid and thunderstorms and cyclones do occur.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1348,
+    "text": "From May to September there are southeast trade winds but during the summer months the winds are from the northeast.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1351,
+    "text": "The main islands are: Utu Vava'u.",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 1354,
+    "text": "The island provides a home to eleven indigenous bird species and contains Mt. Talau national park, with some of the limited remaining native vegetation.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1359,
+    "text": "There are some good beaches and plenty of secluded cove beaches and protected bays with good snorkelling.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1363,
+    "text": "The island lies in deep water and has sheltered waters and bays which provide a resting place for humpbacks with calves.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1364,
+    "text": "How to Grow Beavertail Cactus",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1365,
+    "text": "The Beavertail Cactus (Opunitia basilares), found primarily in the Mojave Desert and northwest Mexico; can grow to be about 24 inches (60 cm) high; has pads that look like beavertails; and yields red or purple flowers from spring to early summer.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1366,
+    "text": "Growing Beavertail can be done at any time of year by scattering seeds in a shady bed or, for faster results, planting cuttings in a mix of soil and sand and ensuring that they have a bit of water and plenty of sun.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1367,
+    "text": "Read the following steps to find out how to grow Beavertail cactus.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1368,
+    "text": "Method 1 of 2: From Seeds",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 1377,
+    "text": "Be aware that growing Beavertail cactus from seeds takes much longer than growing one from a cutting.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1378,
+    "text": "It can take as long as 4 to 4 years before you get flowers.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1379,
+    "text": "Method 2 of 2: From Cuttings",
+    "originalStatus": "NoSentences"
+  },
+  {
+    "index": 1381,
+    "text": "You can purchase them online or at a local garden center.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1383,
+    "text": "To do this, choose pads (the flat, oval-shaped sections that make up a cactus) that are 6 months old or older and cut them at the base.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1384,
+    "text": "In order to form a callous and prevent rot, cure the cuttings by sitting the pad upright in a dry, dark place for 10 to 14 days.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1386,
+    "text": "Prepare a potting mix that is equal parts soil and rough pumice or sand and fill the appropriate number of pots with it.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1388,
+    "text": "Set the cuttings upright in the potting mix about an inch (2.5 cm.) deep.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1392,
+    "text": "If you live in an area with strong summer sun, position the cuttings so that the broad sides of the cuttings face east and west while the slim sides face north and south.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1399,
+    "text": "After 1 month, roots will have sprouted and you can water the cutting for the first time.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1409,
+    "text": "They can cause property damage, create a mess, and produce unpleasant smells.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1410,
+    "text": "In addition, repelling and removing rodents from your home can be a hassle if you don't know what you are doing.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1412,
+    "text": "It's a good thing, then, that there are some simple ways to effectively get mice out of your home without the use of toxic chemicals and poisons.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1425,
+    "text": "Place a cotton ball under or near your garbage can to deter mice from getting into it.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1426,
+    "text": "Place the cotton balls in areas where mice are likely to enter your house, by doorways, or heat vents, etc.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1427,
+    "text": "Peppermint oil cotton balls need to be replaced after 5 - 7 days, depending upon the quantity of oil you put on it.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1431,
+    "text": "Visit a local reptile center, zoo, or pet store and ask for some dried snake poo.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1433,
+    "text": "Place near entrances and in places where mice seem to go.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1435,
+    "text": "Be sure to keep the feces out of the reach of children and pets.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1437,
+    "text": "There are electronic units sold that emit an ultrasonic beeping sound that rodents hate.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1438,
+    "text": "They should be available at your local home improvement store or online.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1442,
+    "text": "Many companies that specialize in organic garden and home products make mice repellents that are better for the environment than traditional poisons.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1444,
+    "text": "They will not kill mice but they should keep them out of areas where the product is applied.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1449,
+    "text": "Cats that spend time outdoors are more likely to hunt to find their own food and may track down that mouse.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1451,
+    "text": "Kittens typically have to be taught by the mother to easily become a mouser.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1452,
+    "text": "Well-food indoor kitties might just see the mouse as a toy, and grow quickly bored of it after scaring it half witless.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1454,
+    "text": "Sometimes this information is available, but usually not.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1456,
+    "text": "\"Barn cats\" may not be socialized well with humans, although used to hunting mice for food.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1457,
+    "text": "Even if you do not have a cat, you can use used kitty litter to deter mice.",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1460,
+    "text": "If you have a large infestation, a cat may not be enough to totally get rid of it.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1461,
+    "text": "However, once you eliminate the infestation, a cat will probably prevent reinfestation. [5]",
+    "originalStatus": "Unparsed"
+  },
+  {
+    "index": 1465,
+    "text": "Promote the nesting of birds of prey in your yard.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1466,
+    "text": "Build a shelter box in your garden to attract some onto your property.",
+    "originalStatus": "Partial"
+  },
+  {
+    "index": 1471,
+    "text": "However, you might attract other types of owls or birds of prey with your nesting box.",
+    "originalStatus": "Unparsed"
+  }
+]

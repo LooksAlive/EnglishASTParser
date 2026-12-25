@@ -12,6 +12,7 @@ public sealed record GrammarSentence(Location Location, IReadOnlyList<Token> Tok
     public IReadOnlyList<CoordinatedClauseNode> Coordinations { get; init; } = [];
     public FragmentNode? Fragment { get; init; }
     public InfinitiveNode? Infinitive { get; init; }
+    public InterjectionNode? Interjection { get; init; }
     public ClauseNode? PartialClause { get; init; }
     public IReadOnlyList<CoordinatedClauseNode> PartialCoordinations { get; init; } = [];
     public Location? UnparsedLocation { get; init; }
@@ -19,6 +20,8 @@ public sealed record GrammarSentence(Location Location, IReadOnlyList<Token> Tok
 }
 
 public sealed record GrammarRecovery(SentenceParse? Parsed, Location? UnparsedLocation);
+
+public sealed record InterjectionNode(Location Location, IReadOnlyList<Token> Tokens) : SyntaxNode(Location);
 
 // A verbless sentence such as a heading ("Introduction.") or a title ("Reason for discrimination.").
 public sealed record FragmentNode(Location Location, NounPhraseNode Head) : SyntaxNode(Location)
@@ -78,6 +81,7 @@ public sealed record ClauseNode(
 public sealed record InfinitiveNode(Location Location, Token Marker, VerbPhraseNode Verb, NounPhraseNode? Object) : SyntaxNode(Location)
 {
     public IReadOnlyList<PrepositionalPhraseNode> Modifiers { get; init; } = [];
+    public IReadOnlyList<AdverbialNode> Adjuncts { get; init; } = [];
     public Token? Conjunction { get; init; }
 }
 

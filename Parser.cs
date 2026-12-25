@@ -300,7 +300,9 @@ public sealed class Parser
                             Items = block.Kind == MarkdownBlockKind.List ? ParseList(block) : [],
                             Unparsed = block.Kind is MarkdownBlockKind.Quote or MarkdownBlockKind.Html or MarkdownBlockKind.FrontMatter or MarkdownBlockKind.Other ||
                                 block.Kind == MarkdownBlockKind.List && (block.ListItems.Count == 0 || block.ListItems.Any(item => item.Location is null))
-                                ? [new UnparsedTextNode(block.Location)] : [],
+                                ? [block.Kind == MarkdownBlockKind.Other && block.Detail == "DefinitionListBlock"
+                                    ? BuildUnparsed(block.Location, SliceRegion(block.Location))
+                                    : new UnparsedTextNode(block.Location)] : [],
                         Tables = block.Tables.Select(ParseTable).ToArray(),
                         UnmappedTables = block.UnmappedTables
                     }
@@ -334,7 +336,7 @@ public sealed class Parser
     }
 
     private static SentenceNode BuildSentence(GrammarSentence sentence) => BuildSentence(sentence.Location, sentence.Tokens,
-        sentence.Clause, sentence.Coordinations, sentence.Fragment, sentence.Infinitive, sentence.PartialClause,
+        sentence.Clause, sentence.Coordinations, sentence.Fragment, sentence.Infinitive, sentence.Interjection, sentence.PartialClause,
         sentence.PartialCoordinations, sentence.UnparsedLocation, sentence.Recoveries);
 
     private static SentenceNode BuildSentence(SentenceAnalysis analysis)
@@ -342,14 +344,14 @@ public sealed class Parser
         var parsed = analysis.Parsed;
         return BuildSentence(analysis.Region.Location, analysis.Region.Tokens,
             analysis.Complete ? parsed?.Clause : null, analysis.Complete ? parsed!.Coordinations : [],
-            analysis.Complete ? parsed?.Fragment : null, parsed?.Infinitive,
+            analysis.Complete ? parsed?.Fragment : null, parsed?.Infinitive, analysis.Complete ? parsed?.Interjection : null,
             analysis.Complete ? null : parsed?.Clause, analysis.Complete ? [] : parsed?.Coordinations ?? [],
             analysis.UnparsedLocation, analysis.Recoveries);
     }
 
     private static SentenceNode BuildSentence(Location location, IReadOnlyList<Token> tokens, ClauseNode? clause,
         IReadOnlyList<CoordinatedClauseNode> coordinations, FragmentNode? fragment, InfinitiveNode? infinitive,
-        ClauseNode? partialClause, IReadOnlyList<CoordinatedClauseNode> partialCoordinations,
+        InterjectionNode? interjection, ClauseNode? partialClause, IReadOnlyList<CoordinatedClauseNode> partialCoordinations,
         Location? unparsedLocation, IReadOnlyList<GrammarRecovery> recoveries)
     {
         var nodes = new List<AstNode>();
@@ -363,6 +365,8 @@ public sealed class Parser
                 fragment.Modifiers.Select(BuildModifier).ToArray(), fragment.Appositions.Select(BuildEntity).ToArray()));
         else if (infinitive is not null)
             nodes.Add(BuildInfinitive(infinitive));
+        else if (interjection is not null)
+            nodes.Add(new InterjectionExpressionNode(interjection.Location, interjection.Tokens));
         var hasStructure = nodes.Count > 0;
         var understood = hasStructure && infinitive is null && !nodes.SelectMany(DocumentTraversal.Entities).Any(entity => entity.IsInferred);
         if (infinitive is not null && unparsedLocation is { } infinitiveRemainder)
@@ -385,6 +389,8 @@ public sealed class Parser
                     nodes.Add(new FragmentExpressionNode(recoveredFragment.Location, BuildEntity(recoveredFragment.Head),
                         recoveredFragment.Modifiers.Select(BuildModifier).ToArray(), recoveredFragment.Appositions.Select(BuildEntity).ToArray()));
                 if (parsed.Infinitive is { } recoveredInfinitive) nodes.Add(BuildInfinitive(recoveredInfinitive));
+                if (parsed.Interjection is { } recoveredInterjection)
+                    nodes.Add(new InterjectionExpressionNode(recoveredInterjection.Location, recoveredInterjection.Tokens));
             }
             if (recovery.UnparsedLocation is { } unparsed) nodes.Add(BuildUnparsed(unparsed, tokens));
         }
@@ -443,6 +449,8 @@ public sealed class Parser
                     nodes.Add(new FragmentExpressionNode(fragment.Location, BuildEntity(fragment.Head),
                         fragment.Modifiers.Select(BuildModifier).ToArray(), fragment.Appositions.Select(BuildEntity).ToArray()));
                 if (parsed.Infinitive is { } infinitive) nodes.Add(BuildInfinitive(infinitive));
+                if (parsed.Interjection is { } interjection)
+                    nodes.Add(new InterjectionExpressionNode(interjection.Location, interjection.Tokens));
                 if (nodes.Count > 0)
                     candidates.Add(new UnparsedCandidateNode(
                         new Location(nodes[0].Location.Start, nodes[^1].Location.End - nodes[0].Location.Start), nodes.ToArray()));
@@ -519,7 +527,11 @@ public sealed class Parser
     private static InfinitiveExpressionNode BuildInfinitive(InfinitiveNode infinitive) =>
         new(infinitive.Location, infinitive.Marker, BuildAction(infinitive.Verb, [], isFinite: false),
             infinitive.Object is null ? null : BuildEntity(infinitive.Object),
-            infinitive.Modifiers.Select(BuildModifier).ToArray()) { Conjunction = infinitive.Conjunction };
+            infinitive.Modifiers.Select(BuildModifier).ToArray())
+        {
+            Conjunction = infinitive.Conjunction,
+            Adjuncts = infinitive.Adjuncts.Select(BuildAdverbial).ToArray()
+        };
 
     private static ActionExpressionNode BuildAction(VerbPhraseNode phrase, IReadOnlyList<Token> adverbs, bool isFinite = true)
     {

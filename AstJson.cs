@@ -338,6 +338,7 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 json["action"] = ConvertNode(infinitive.Action);
                 if (infinitive.Object is not null) json["object"] = ConvertNode(infinitive.Object);
                 AddItems(json, "modifiers", infinitive.Modifiers);
+                AddItems(json, "adjuncts", infinitive.Adjuncts);
                 break;
             case SubordinateActionNode subordinate:
                 json["marker"] = subordinate.Marker.Text;
@@ -356,6 +357,10 @@ public sealed class AstJson(AstJsonOptions? options = null)
                 json["head"] = ConvertNode(fragment.Head);
                 AddItems(json, "modifiers", fragment.Modifiers);
                 AddItems(json, "appositions", fragment.Appositions);
+                break;
+            case InterjectionExpressionNode interjection:
+                json["type"] = "Interjection";
+                json["text"] = interjection.Text;
                 break;
             default:
                 throw new InvalidOperationException($"Unsupported AST node: {node.GetType().Name}");

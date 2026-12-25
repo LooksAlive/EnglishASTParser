@@ -408,6 +408,7 @@ public sealed partial class CorpusAnalyzer
                 break;
             case InfinitiveExpressionNode infinitive:
                 foreach (var modifier in infinitive.Modifiers) ObserveStructure(modifier);
+                foreach (var adverbial in infinitive.Adjuncts) ObserveStructure(adverbial);
                 break;
             case AdverbialExpressionNode adverbial:
                 if (adverbial.Phrase is not null) ObserveStructure(adverbial.Phrase);

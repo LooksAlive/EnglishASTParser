@@ -5,6 +5,7 @@ public sealed record SentenceParse(
     Location? UnparsedLocation = null)
 {
     public InfinitiveNode? Infinitive { get; init; }
+    public InterjectionNode? Interjection { get; init; }
 }
 
 public sealed class SentenceParser(IReadOnlyList<Token> tokens)
@@ -31,6 +32,8 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
 
     public SentenceParse? Parse()
     {
+        if (ParseInterjection() is { } interjection)
+            return new SentenceParse(null, []) { Interjection = interjection };
         if (_cursor.Current is { } marker && marker.Text.Equals("to", StringComparison.OrdinalIgnoreCase) &&
             _cursor.PeekNext() is { } verb && TokenCursor.HasKind(verb, WordKind.Verb) &&
             !tokens.Any(TokenCursor.IsComma))
@@ -42,6 +45,33 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
         var parsed = ParseClauseSentence();
         return parsed ?? (_fragment is null ? null : new SentenceParse(null, [], _fragment));
     }
+
+    private InterjectionNode? ParseInterjection()
+    {
+        var checkpoint = _cursor.Save();
+        var start = _cursor.Position;
+        var count = 0;
+        while (_cursor.Current is { } token && IsInterjection(token) && count < 3)
+        {
+            _cursor.Consume();
+            count++;
+            if (_cursor.Current is { } comma && TokenCursor.IsComma(comma) &&
+                _cursor.PeekNext() is { } next && IsInterjection(next))
+                _cursor.Consume();
+        }
+        if (count > 0)
+        {
+            var result = new InterjectionNode(_cursor.LocationFrom(start), _cursor.TokensFrom(start));
+            if (AtEnd()) return result;
+        }
+        _cursor.Restore(checkpoint);
+        return null;
+    }
+
+    private static bool IsInterjection(Token token) =>
+        token.Kind is TokenKind.Word or TokenKind.UnknownWord &&
+        token.Text.ToLowerInvariant() is "oh" or "yeah" or "uh" or "um" or "hmm" or "ouch" or "wow" or
+            "yes" or "no" or "yep" or "nope" or "hey" or "hello" or "goodbye" or "thanks";
 
     private SentenceParse? ParseClauseSentence()
     {
@@ -333,6 +363,11 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
                 adjuncts.Add(new AdverbialNode(_cursor.LocationFrom(tokenStart), _cursor.TokensFrom(tokenStart), null));
                 continue;
             }
+            if (obj is null && infinitives.Count == 0 && ParseTerminalParticle() is { } particle)
+            {
+                adjuncts.Add(particle);
+                continue;
+            }
             if (token.Text.Equals("in", StringComparison.OrdinalIgnoreCase) &&
                 _cursor.PeekNext() is { } following && following.Text.Equals("for", StringComparison.OrdinalIgnoreCase) &&
                 PreviewNounPhrase(2, stopAtVerb: false, out _, allowUnknownHead: true))
@@ -505,7 +540,12 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
                 break;
             modifiers.Add(phrase);
         }
-        return new InfinitiveNode(_cursor.LocationFrom(start), marker, verb, obj) { Modifiers = modifiers };
+        var particle = obj is null ? ParseTerminalParticle() : null;
+        return new InfinitiveNode(_cursor.LocationFrom(start), marker, verb, obj)
+        {
+            Modifiers = modifiers,
+            Adjuncts = particle is null ? [] : [particle]
+        };
     }
 
     // Leading adverbs ("Indeed,"), conjunctions ("And"), subordinate clauses ("When it rained,")
@@ -530,9 +570,8 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
                 _cursor.Consume();
                 leadIn = new AdverbialNode(_cursor.LocationFrom(start), _cursor.TokensFrom(start), null);
             }
-            else if (IsSubordinator(token))
+            else if (IsSubordinator(token) && CanStartSubordinate() && HasCommaAhead())
             {
-                if (!CanStartSubordinate() || !HasCommaAhead()) break;
                 if (TryParseSubordinate(depth) is { } subordinate)
                     leadIn = new AdverbialNode(subordinate.Location, _cursor.TokensFrom(start), null)
                     {
@@ -738,6 +777,7 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
 
     private bool IsPrenominalAdjective(int offset, bool stopAtVerb) =>
         stopAtVerb && LookAhead(offset) is { } adjective && TokenCursor.HasKind(adjective, WordKind.Adjective) &&
+        !TokenCursor.HasKind(adjective, WordKind.Pronoun) &&
         LookAhead(offset + 1) is { } noun && TokenCursor.HasKind(noun, WordKind.Noun) &&
         LookAhead(offset + 2) is { } verb && TokenCursor.HasKind(verb, WordKind.Verb) &&
         (!TokenCursor.IsNominalHead(verb) ||
@@ -752,6 +792,31 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
     private bool IsTerminalLocativeAdverb(int offset) =>
         LookAhead(offset) is { } token && token.Text.ToLowerInvariant() is "here" or "there" or "elsewhere" or "outside" or "inside" &&
         (LookAhead(offset + 1) is not { } next || TokenCursor.IsClosingPunctuation(next) || TokenCursor.IsPause(next));
+
+    private bool IsTerminalParticle()
+    {
+        if (_cursor.Current is not { } token ||
+            token.Text.ToLowerInvariant() is not ("over" or "on" or "off" or "up" or "down" or "out" or "away" or "back" or "around"))
+            return false;
+        var after = 1;
+        if (LookAhead(after) is { } conjunction && conjunction.Text.Equals("and", StringComparison.OrdinalIgnoreCase) &&
+            LookAhead(after + 1) is { } repeated && repeated.Text.Equals(token.Text, StringComparison.OrdinalIgnoreCase))
+            after += 2;
+        return LookAhead(after) is not { } next || TokenCursor.IsClosingPunctuation(next);
+    }
+
+    private AdverbialNode? ParseTerminalParticle()
+    {
+        if (!IsTerminalParticle()) return null;
+        var start = _cursor.Position;
+        _cursor.Consume();
+        if (_cursor.Current is { } conjunction && conjunction.Text.Equals("and", StringComparison.OrdinalIgnoreCase))
+        {
+            _cursor.Consume();
+            _cursor.Consume();
+        }
+        return new AdverbialNode(_cursor.LocationFrom(start), _cursor.TokensFrom(start), null);
+    }
 
     private static bool IsNounPhraseHead(Token token) => TokenCursor.IsNominalHead(token) &&
         !(TokenCursor.HasKind(token, WordKind.Determiner) && token.Text.ToLowerInvariant() is "a" or "an" or "the");
@@ -775,6 +840,14 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
         {
             if (verb.Words.Any(word => word.Kind == WordKind.Verb && word.Lemma == "have") &&
                 TokenCursor.IsNominalHead(next) && LooksLikeNominalList())
+                break;
+            if (verb.Words.Any(word => word.Kind == WordKind.Verb && word.Lemma == "be") &&
+                next.Text.Equals("time", StringComparison.OrdinalIgnoreCase) &&
+                _cursor.PeekNext() is { } afterTime && afterTime.Text.ToLowerInvariant() is "for" or "to")
+                break;
+            if ((verb.Words.Any(word => word.Kind == WordKind.Verb && word.Lemma == "be") ||
+                 TokenCursor.IsPronounContraction(verb) && verb.Text.Replace('\u2019', '\'').EndsWith("'s", StringComparison.OrdinalIgnoreCase)) &&
+                IsTerminalParticle())
                 break;
             if (TokenCursor.HasKind(next, WordKind.Verb) && !TokenCursor.IsPronounContraction(next) && !IsPredicativeAdjective(verb, next))
             {
@@ -849,7 +922,7 @@ public sealed class SentenceParser(IReadOnlyList<Token> tokens)
     }
 
     private static bool IsDiscourseMarker(Token token) =>
-        token.Text.ToLowerInvariant() is "no" or "yes" or "well" or "okay" or "ok" or "oh" or "now" or "anyway" or
+        token.Text.ToLowerInvariant() is "no" or "yes" or "yeah" or "well" or "okay" or "ok" or "oh" or "now" or "anyway" or
             "um" or "uh" or "look" or "listen" or "right" or "sure" or "hey" or "hello" or "thanks" or "like" or "etc";
 
     private static bool IsPureAdverb(Token token) =>

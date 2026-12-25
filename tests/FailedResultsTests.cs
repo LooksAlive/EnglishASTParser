@@ -1,0 +1,237 @@
+using System.Text.Json;
+using HIVE;
+using Xunit;
+
+public sealed class FailedResultsTests
+{
+    private sealed record FailedInput(int Index, string Text, string OriginalStatus);
+
+    private static readonly Lazy<Tokenizer> Tokenizer = new(() =>
+        new Tokenizer(new WordMatcher(WordNetReader.Read(
+            Path.Combine(AppContext.BaseDirectory, "english-wordnet-2025", "oewn2025")))));
+
+    public static IEnumerable<object[]> FailedInputs()
+    {
+        using var stream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "FailedResultInputs.json"));
+        var inputs = JsonSerializer.Deserialize<FailedInput[]>(stream,
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new InvalidDataException("Failed-result fixture must contain an array.");
+        foreach (var input in inputs)
+            yield return [input.Index, input.Text, input.OriginalStatus];
+    }
+
+    [Theory]
+    [MemberData(nameof(FailedInputs))]
+    public void FailedResultRetainsSourceAndBoundedRecovery(int index, string text, string originalStatus)
+    {
+        var document = new Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        Assert.Equal(text, document.Text);
+        Assert.Equal(text, string.Concat(document.Tokens.Select(token => token.Text)));
+        var sentences = document.Sentences.ToArray();
+        var coverage = DocumentCoverage.Classify(sentences, documentMode: false, 0, 0);
+        if (originalStatus == "Partial")
+            Assert.True(coverage is DocumentCoverageStatus.Partial or DocumentCoverageStatus.Full,
+                $"Input {index} lost its previously parsed structure: {coverage}.");
+        else if (originalStatus == "Unparsed")
+            Assert.NotEqual(DocumentCoverageStatus.NoSentences, coverage);
+        else if (originalStatus != "NoSentences")
+            throw new InvalidDataException($"Unsupported original status for input {index}: {originalStatus}.");
+        foreach (var sentence in sentences)
+        {
+            Assert.InRange(sentence.Location.Start, 0, text.Length);
+            Assert.InRange(sentence.Location.End, sentence.Location.Start, text.Length);
+            Assert.Equal(text.Substring(sentence.Location.Start, sentence.Location.Length), sentence.Text);
+            foreach (var unparsed in sentence.Nodes.OfType<UnparsedTextNode>())
+            {
+                Assert.InRange(unparsed.Location.Start, sentence.Location.Start, sentence.Location.End);
+                Assert.InRange(unparsed.Location.End, unparsed.Location.Start, sentence.Location.End);
+                Assert.False(sentence.Understood);
+                foreach (var candidate in unparsed.Candidates)
+                {
+                    Assert.InRange(candidate.Location.Start, unparsed.Location.Start, unparsed.Location.End);
+                    Assert.InRange(candidate.Location.End, candidate.Location.Start, unparsed.Location.End);
+                    Assert.NotEmpty(candidate.Nodes);
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(295, "That", "topples", "over")]
+    [InlineData(465, "The list", "goes", "on and on")]
+    public void TerminalParticlesStayWithTheirActions(int index, string subject, string verb, string particle)
+    {
+        var text = (string)FailedInputs().Single(item => (int)item[0] == index)[1];
+        var sentence = Assert.Single(new Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text)).Sentences);
+        Assert.True(sentence.Understood);
+        var action = Assert.Single(sentence.Nodes.OfType<ActionStatementNode>());
+        Assert.Equal(subject, action.Subject?.Text);
+        Assert.Equal(verb, action.Action.Text);
+        var adjunct = Assert.Single(action.Adjuncts);
+        Assert.Equal(particle, string.Concat(adjunct.Tokens.Select(token => token.Text)));
+        Assert.Equal(particle, text.Substring(adjunct.Location.Start, adjunct.Location.Length));
+        Assert.Empty(action.Modifiers);
+    }
+
+    [Fact]
+    public void PrepositionWithAnObjectIsNotAStandaloneParticle()
+    {
+        var sentence = Assert.Single(new Parser().Parse(Tokenizer.Value.Tokenize("She looked over the wall.")).Sentences);
+        var action = Assert.Single(sentence.Nodes.OfType<ActionStatementNode>());
+        var modifier = Assert.Single(action.Modifiers);
+        Assert.Equal("over", modifier.Preposition.Text);
+        Assert.Equal("the wall", modifier.Object.Text);
+        Assert.Empty(action.Adjuncts);
+    }
+
+    [Fact]
+    public void TerminalParticleBelongsToTheInfinitive()
+    {
+        const string text = "She wants to speak out.";
+        var sentence = Assert.Single(new Parser().Parse(Tokenizer.Value.Tokenize(text)).Sentences);
+        var action = Assert.Single(sentence.Nodes.OfType<ActionStatementNode>());
+        var infinitive = Assert.Single(action.Infinitives);
+        Assert.Equal("speak", infinitive.Action.Text);
+        Assert.Equal("out", string.Concat(Assert.Single(infinitive.Adjuncts).Tokens.Select(token => token.Text)));
+        Assert.Empty(action.Adjuncts);
+        Assert.Equal("to speak out", text.Substring(infinitive.Location.Start, infinitive.Location.Length));
+        using var json = JsonDocument.Parse(AstJson.Serialize(new Parser().Parse(Tokenizer.Value.Tokenize(text))));
+        var node = json.RootElement.GetProperty("contents")[0].GetProperty("sentences")[0]
+            .GetProperty("nodes")[0].GetProperty("infinitives")[0];
+        Assert.Equal("out", node.GetProperty("adjuncts")[0].GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public void TimeBeforeForIsACopularComplementRatherThanAVerb()
+    {
+        var text = (string)FailedInputs().Single(item => (int)item[0] == 841)[1];
+        var sentence = Assert.Single(new Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text)).Sentences);
+        var action = Assert.Single(sentence.Nodes.OfType<ActionStatementNode>());
+        Assert.Equal("It", action.Subject?.Text);
+        Assert.Equal("is", action.Action.Text);
+        var complement = Assert.Single(action.Arguments);
+        Assert.Equal(ArgumentRole.SubjectComplement, complement.Role);
+        Assert.Equal("time", complement.Value.Text);
+        var infinitive = Assert.Single(action.Infinitives);
+        Assert.Equal("speak", infinitive.Action.Text);
+        Assert.Equal("out", string.Concat(Assert.Single(infinitive.Adjuncts).Tokens.Select(token => token.Text)));
+    }
+
+    [Fact]
+    public void PassiveVerbBeforeForIsNotTreatedAsACopularNoun()
+    {
+        var sentence = Assert.Single(new Parser().Parse(Tokenizer.Value.Tokenize("The room is locked for hours.")).Sentences);
+        var action = Assert.Single(sentence.Nodes.OfType<ActionStatementNode>());
+        Assert.Equal("is locked", action.Action.Text);
+        Assert.Equal("hours", Assert.Single(action.Modifiers).Object.Text);
+    }
+
+    [Theory]
+    [InlineData(237)]
+    [InlineData(564)]
+    public void AmbiguousParticleDoesNotMakeAnIncompleteClauseUnderstood(int index)
+    {
+        var text = (string)FailedInputs().Single(item => (int)item[0] == index)[1];
+        var sentence = Assert.Single(new Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text)).Sentences);
+        Assert.False(sentence.Understood);
+        Assert.Contains(sentence.Nodes, node => node is UnparsedTextNode);
+    }
+
+    [Fact]
+    public void PrepositionalLeadInAndModalDoNotBecomePartOfTheSubject()
+    {
+        var text = (string)FailedInputs().Single(item => (int)item[0] == 702)[1];
+        var sentence = Assert.Single(new Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text)).Sentences);
+        Assert.True(sentence.Understood);
+        var action = Assert.Single(sentence.Nodes.OfType<ActionStatementNode>());
+        Assert.Equal("I", action.Subject?.Text);
+        Assert.Equal("may reconsider", action.Action.Text);
+        var leadIn = Assert.Single(action.LeadIns);
+        Assert.Equal("After that", string.Concat(leadIn.Tokens.Select(token => token.Text)));
+        Assert.Equal("After", leadIn.Phrase?.Preposition.Text);
+        Assert.Equal("that", leadIn.Phrase?.Object.Text);
+    }
+
+    [Theory]
+    [InlineData(169, "Oh yeah")]
+    [InlineData(278, "Oh")]
+    [InlineData(290, "Oh")]
+    [InlineData(297, "Oh")]
+    [InlineData(357, "Oh")]
+    public void StandaloneInterjectionsHaveTheirOwnNode(int index, string expected)
+    {
+        var text = (string)FailedInputs().Single(item => (int)item[0] == index)[1];
+        var tokens = Tokenizer.Value.Tokenize(text);
+        var documents = new[]
+        {
+            new Parser().Parse(tokens),
+            new Parser().Parse(new GrammarParser().Parse(tokens)),
+            new Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text))
+        };
+        foreach (var document in documents)
+        {
+            var sentence = Assert.Single(document.Sentences);
+            Assert.True(sentence.Understood);
+            var interjection = Assert.IsType<InterjectionExpressionNode>(Assert.Single(sentence.Nodes));
+            Assert.Equal(expected, interjection.Text);
+            Assert.Equal(expected, text.Substring(interjection.Location.Start, interjection.Location.Length));
+            Assert.Empty(document.Entities);
+            Assert.DoesNotContain(document.Diagnostics, diagnostic => diagnostic.Code == "unparsed-sentence");
+            using var json = JsonDocument.Parse(AstJson.Serialize(document));
+            var node = json.RootElement.GetProperty("contents")[0].GetProperty("sentences")[0].GetProperty("nodes")[0];
+            Assert.Equal("Interjection", node.GetProperty("type").GetString());
+            Assert.Equal(expected, node.GetProperty("text").GetString());
+        }
+    }
+
+    [Fact]
+    public void AnInterjectionPrefixPreservesTheFollowingClause()
+    {
+        var text = (string)FailedInputs().Single(item => (int)item[0] == 350)[1];
+        var document = new Parser().Parse(Tokenizer.Value.Tokenize(text));
+        var sentence = Assert.Single(document.Sentences);
+        Assert.True(sentence.Understood);
+        Assert.DoesNotContain(sentence.Nodes, node => node is InterjectionExpressionNode);
+        var action = Assert.Single(sentence.Nodes.OfType<ActionStatementNode>());
+        Assert.Equal("it's", action.Subject?.Text);
+        Assert.Equal("it's", action.Action.Text);
+        Assert.Equal("Yeah", string.Concat(Assert.Single(action.LeadIns).Tokens.Select(token => token.Text)));
+        Assert.Equal("out", string.Concat(Assert.Single(action.Adjuncts).Tokens.Select(token => token.Text)));
+        Assert.Equal(text, string.Concat(document.Tokens.Select(token => token.Text)));
+    }
+
+    [Fact]
+    public void DefinitionListFallbackExposesTentativeSentenceFragments()
+    {
+        var text = (string)FailedInputs().Single(item => (int)item[0] == 611)[1];
+        var document = new Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        Assert.Empty(document.Sentences);
+        Assert.Empty(document.Entities);
+        var block = Assert.IsType<OtherBlockNode>(Assert.Single(document.Contents));
+        Assert.Equal("DefinitionListBlock", block.Detail);
+        var unparsed = Assert.Single(block.Unparsed);
+        Assert.Equal(text, text.Substring(unparsed.Location.Start, unparsed.Location.Length));
+        var action = Assert.IsType<ActionStatementNode>(Assert.Single(unparsed.Candidates[0].Nodes));
+        Assert.Equal("You", action.Subject?.Text);
+        Assert.Equal("realize", action.Action.Text);
+        var fragment = Assert.IsType<FragmentExpressionNode>(Assert.Single(unparsed.Candidates[1].Nodes));
+        Assert.Equal("no mites", fragment.Head.Text);
+        using var json = JsonDocument.Parse(AstJson.Serialize(document));
+        var candidates = json.RootElement.GetProperty("contents")[0].GetProperty("unparsed")[0].GetProperty("candidates");
+        Assert.Equal(2, candidates.GetArrayLength());
+        Assert.Equal("UnparsedCandidate", candidates[0].GetProperty("type").GetString());
+    }
+
+    [Fact]
+    public void DefinitionListCandidatesDoNotParseInlineCode()
+    {
+        const string text = "`birds fly`: cats sleep.";
+        var document = new Parser().Parse(new MarkdownTokenizer(Tokenizer.Value).Tokenize(text));
+        var block = Assert.IsType<OtherBlockNode>(Assert.Single(document.Contents));
+        var unparsed = Assert.Single(block.Unparsed);
+        var action = Assert.IsType<ActionStatementNode>(Assert.Single(Assert.Single(unparsed.Candidates).Nodes));
+        Assert.Equal("cats", action.Subject?.Text);
+        Assert.Equal("sleep", action.Action.Text);
+        Assert.Empty(document.Entities);
+    }
+}

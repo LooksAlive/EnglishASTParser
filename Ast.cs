@@ -183,6 +183,7 @@ public sealed record InfinitiveExpressionNode(Location Location, Token Marker, A
     IReadOnlyList<PrepositionalModifierNode> Modifiers) : AstNode(Location)
 {
     public Token? Conjunction { get; init; }
+    public IReadOnlyList<AdverbialExpressionNode> Adjuncts { get; init; } = [];
 }
 public sealed record SubordinateActionNode(Location Location, Token Marker, SubordinateKind Kind, ActionStatementNode Statement)
     : AstNode(Location)
@@ -191,6 +192,10 @@ public sealed record SubordinateActionNode(Location Location, Token Marker, Subo
 }
 public sealed record CoordinatedActionNode(Location Location, Token Conjunction, ActionStatementNode Statement, bool SharesSubject)
     : AstNode(Location);
+public sealed record InterjectionExpressionNode(Location Location, IReadOnlyList<Token> Tokens) : AstNode(Location)
+{
+    public string Text => string.Concat(Tokens.Select(token => token.Text));
+}
 public sealed record FragmentExpressionNode(Location Location, EntityExpressionNode Head,
     IReadOnlyList<PrepositionalModifierNode> Modifiers, IReadOnlyList<EntityExpressionNode> Appositions) : AstNode(Location);
 

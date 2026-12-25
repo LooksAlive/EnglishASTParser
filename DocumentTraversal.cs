@@ -40,6 +40,8 @@ public static class DocumentTraversal
                         foreach (var child in Entities(infinitive.Object)) yield return child;
                     foreach (var modifier in infinitive.Modifiers)
                         foreach (var child in Entities(modifier)) yield return child;
+                    foreach (var adverbial in infinitive.Adjuncts)
+                        foreach (var child in Entities(adverbial)) yield return child;
                 }
                 foreach (var subordinate in statement.Subordinates)
                     foreach (var child in Entities(subordinate.Statement)) yield return child;
@@ -56,6 +58,14 @@ public static class DocumentTraversal
                     foreach (var child in Entities(infinitive.Object)) yield return child;
                 foreach (var modifier in infinitive.Modifiers)
                     foreach (var child in Entities(modifier)) yield return child;
+                foreach (var adverbial in infinitive.Adjuncts)
+                    foreach (var child in Entities(adverbial)) yield return child;
+                break;
+            case AdverbialExpressionNode adverbial:
+                if (adverbial.Phrase is not null)
+                    foreach (var child in Entities(adverbial.Phrase)) yield return child;
+                if (adverbial.Clause is not null)
+                    foreach (var child in Entities(adverbial.Clause.Statement)) yield return child;
                 break;
             case CoordinatedActionNode coordination:
                 foreach (var child in Entities(coordination.Statement)) yield return child;

@@ -31,6 +31,7 @@ public sealed class GrammarParser
                 Coordinations = analysis.Complete ? parsed!.Coordinations : [],
                 Fragment = analysis.Complete ? parsed?.Fragment : null,
                 Infinitive = parsed?.Infinitive,
+                Interjection = analysis.Complete ? parsed?.Interjection : null,
                 PartialClause = analysis.Complete ? null : parsed?.Clause,
                 PartialCoordinations = analysis.Complete ? [] : parsed?.Coordinations ?? [],
                 UnparsedLocation = analysis.UnparsedLocation,

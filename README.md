@@ -250,6 +250,8 @@ suggestions, not confirmed identities. JSON uses mention IDs to avoid cycles. Ac
 expressions preserve their verb tokens and inferred tense, aspect, negation, modality and voice.
 Subordinate and coordinated actions are nested; a coordination that shares its subject marks that
 fact rather than fabricating a second occurrence. Fragments have a `FragmentExpressionNode`.
+Recognized standalone interjections such as `Oh?` and `Oh yeah.` have an
+`InterjectionExpressionNode` and do not invent an entity or action.
 Comma-bounded relative clauses between a subject and its verb are retained in `SubjectClauses`;
 the relative marker is not resolved to an antecedent.
 Terminal comma-separated noun lists with at least three items retain their members as conjuncts;
@@ -261,6 +263,8 @@ Infinitive actions are marked non-finite with unspecified tense, rather than ass
 Coordinated prepositional modifiers retain their conjunction, as do coordinated infinitives;
 infinitive nodes also retain the `to` marker. A shared-subject action can begin with a
 prepositional lead-in, such as `and in 1927 published ...`. Incomplete coordinations remain unparsed.
+Recognized terminal particles, including `on and on`, are stored as adverbial adjuncts;
+when attached to an infinitive, they appear in its `Adjuncts`.
 Reduced `while`/`when` clauses with an `-ing` verb expose `SharesSubject`; `because of` retains
 both source markers in its prepositional modifier. These are grammatical heuristics, not semantic proof.
 Unknown `-ed` words immediately following an auxiliary remain unparsed rather than being asserted
@@ -336,14 +340,15 @@ can overlap, for example in contractions or nested modifiers; use document token
 	are not recovery boundaries, including when a quotation starts before the unparsed range.
 	`Understood` remains false and the diagnostic
 	remains present. `Status` distinguishes `Understood`, `Partial`, and `Unparsed`; analysis is heuristic.
-	For sentence-level unparsed ranges, `Candidates` contains ordered `UnparsedCandidateNode` values
+	For sentence-level unparsed ranges and unsupported Markdown definition-list blocks, `Candidates`
+	contains ordered `UnparsedCandidateNode` values
 	for independently parseable snippets separated by punctuation, symbols, opaque content or line breaks.
-	Their nested clauses and fragments are tentative alternatives, not recovered facts; they do not
-	change sentence status or enter the document entity index. They may overlap sentence literals or
+	Their nested nodes are tentative alternatives, not recovered facts; they do not
+	change sentence or document coverage status or enter the document entity index. They may overlap sentence literals or
 	document annotations. Source text outside them remains unparsed, and code and other opaque tokens
 	are never inspected. The scan considers at most 64 word-containing segments of at most 128 tokens each;
 	`CandidateScanTruncated` indicates when a limit or a partially overlapping token prevents complete scanning. JSON includes
-	candidate locations even without `--json-locations`. Unparsed block ranges remain range-only.
+	candidate locations even without `--json-locations`. Other unparsed block ranges remain range-only.
 - `AssociationNode` links a recognized URL or Markdown link to a same-line description after a
 	spaced dash or colon. It preserves the separator and description tokens without fetching the URL.
 
